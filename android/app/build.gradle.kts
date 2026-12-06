@@ -5,9 +5,10 @@ plugins {
 }
 
 android {
-    namespace = "com.example.hopper"
+    namespace = "io.github.ratuser1.hopper"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // NDK 28 (flutter.ndkVersion) не скачивается через прокси; нативного кода пока нет.
+    ndkVersion = "25.1.8937393"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -15,8 +16,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.hopper"
+        applicationId = "io.github.ratuser1.hopper"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

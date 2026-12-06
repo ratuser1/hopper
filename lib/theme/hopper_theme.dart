@@ -1,18 +1,9 @@
-// Тема Hopper: светлая — из макетов на холсте, тёмная — по той же логике.
-// Зависимости в pubspec.yaml:
-//   google_fonts: ^6.0.0
-//   phosphor_flutter: ^2.0.0   (иконки: PhosphorIconsBold / PhosphorIconsFill)
-//
-// Подключение (светлая/тёмная по системе):
-//   MaterialApp(
-//     theme: HopperTheme.light,
-//     darkTheme: HopperTheme.dark,
-//     themeMode: ThemeMode.system, // из настройки «Тема»: system / light / dark
-//   )
-// Свои цвета в виджетах:
-//   final c = context.hopper;   // c.card, c.chip, c.muted ...
+// Тема Hopper (от Claude Design): светлая — из макетов, тёмная — по той же логике.
+// Подключена в lib/app.dart: theme: HopperTheme.light, darkTheme: HopperTheme.dark.
+// Свои цвета в виджетах: context.hopper.card / chip / muted ...
+// Шрифт Nunito вшит в assets/google_fonts/ — интернет для него не нужен.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// Палитра. light — из макетов, dark — тёплая тёмная версия тех же цветов.
@@ -105,6 +96,7 @@ class HopperColors extends ThemeExtension<HopperColors> {
   const HopperColors({
     required this.card,
     required this.chip,
+    required this.line,
     required this.divider,
     required this.off,
     required this.muted,
@@ -113,6 +105,7 @@ class HopperColors extends ThemeExtension<HopperColors> {
   });
 
   final Color card;
+  final Color line;
   final Color chip;
   final Color divider;
   final Color off;
@@ -121,34 +114,36 @@ class HopperColors extends ThemeExtension<HopperColors> {
   final Color warnText;
 
   factory HopperColors.from(HopperPalette p) => HopperColors(
-        card: p.card,
-        chip: p.chip,
-        divider: p.divider,
-        off: p.off,
-        muted: p.muted,
-        accentText: p.accentText,
-        warnText: p.warnText,
-      );
+    card: p.card,
+    chip: p.chip,
+    line: p.line,
+    divider: p.divider,
+    off: p.off,
+    muted: p.muted,
+    accentText: p.accentText,
+    warnText: p.warnText,
+  );
 
   @override
   HopperColors copyWith({
     Color? card,
     Color? chip,
+    Color? line,
     Color? divider,
     Color? off,
     Color? muted,
     Color? accentText,
     Color? warnText,
-  }) =>
-      HopperColors(
-        card: card ?? this.card,
-        chip: chip ?? this.chip,
-        divider: divider ?? this.divider,
-        off: off ?? this.off,
-        muted: muted ?? this.muted,
-        accentText: accentText ?? this.accentText,
-        warnText: warnText ?? this.warnText,
-      );
+  }) => HopperColors(
+    card: card ?? this.card,
+    chip: chip ?? this.chip,
+    line: line ?? this.line,
+    divider: divider ?? this.divider,
+    off: off ?? this.off,
+    muted: muted ?? this.muted,
+    accentText: accentText ?? this.accentText,
+    warnText: warnText ?? this.warnText,
+  );
 
   @override
   HopperColors lerp(HopperColors? other, double t) {
@@ -156,6 +151,7 @@ class HopperColors extends ThemeExtension<HopperColors> {
     return HopperColors(
       card: Color.lerp(card, other.card, t)!,
       chip: Color.lerp(chip, other.chip, t)!,
+      line: Color.lerp(line, other.line, t)!,
       divider: Color.lerp(divider, other.divider, t)!,
       off: Color.lerp(off, other.off, t)!,
       muted: Color.lerp(muted, other.muted, t)!,
@@ -203,34 +199,49 @@ abstract final class HopperTheme {
       p.brightness == Brightness.dark
           ? ThemeData.dark().textTheme
           : ThemeData.light().textTheme,
-    ).apply(
-      bodyColor: p.text,
-      displayColor: p.text,
-    );
+    ).apply(bodyColor: p.text, displayColor: p.text);
     final text = base.copyWith(
       // «Прокси», «Приложения» — заголовок экрана
       headlineSmall: base.headlineSmall?.copyWith(
-          fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.26),
+        fontSize: 26,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.26,
+      ),
       // «Подключено»
-      titleLarge: base.titleLarge
-          ?.copyWith(fontSize: 24, height: 30 / 24, fontWeight: FontWeight.w800),
+      titleLarge: base.titleLarge?.copyWith(
+        fontSize: 24,
+        height: 30 / 24,
+        fontWeight: FontWeight.w800,
+      ),
       // «Новый прокси», «Настройки»
-      titleMedium: base.titleMedium
-          ?.copyWith(fontSize: 22, fontWeight: FontWeight.w800),
+      titleMedium: base.titleMedium?.copyWith(
+        fontSize: 22,
+        fontWeight: FontWeight.w800,
+      ),
       // название в строке списка
-      bodyLarge: base.bodyLarge
-          ?.copyWith(fontSize: 16, height: 22 / 16, fontWeight: FontWeight.w700),
+      bodyLarge: base.bodyLarge?.copyWith(
+        fontSize: 16,
+        height: 22 / 16,
+        fontWeight: FontWeight.w700,
+      ),
       // обычный текст
       bodyMedium: base.bodyMedium?.copyWith(fontSize: 15, height: 20 / 15),
       // адрес, подсказки
-      bodySmall: base.bodySmall
-          ?.copyWith(fontSize: 13, height: 18 / 13, color: p.muted),
+      bodySmall: base.bodySmall?.copyWith(
+        fontSize: 13,
+        height: 18 / 13,
+        color: p.muted,
+      ),
       // кнопки и сегменты
-      labelLarge: base.labelLarge
-          ?.copyWith(fontSize: 14, fontWeight: FontWeight.w700),
+      labelLarge: base.labelLarge?.copyWith(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+      ),
       // подписи нижней панели
-      labelSmall: base.labelSmall
-          ?.copyWith(fontSize: 12, fontWeight: FontWeight.w700),
+      labelSmall: base.labelSmall?.copyWith(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+      ),
     );
 
     return ThemeData(
@@ -262,11 +273,7 @@ abstract final class HopperTheme {
         clipBehavior: Clip.antiAlias,
       ),
 
-      dividerTheme: DividerThemeData(
-        color: p.divider,
-        thickness: 1,
-        space: 1,
-      ),
+      dividerTheme: DividerThemeData(color: p.divider, thickness: 1, space: 1),
 
       listTileTheme: ListTileThemeData(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
@@ -285,44 +292,53 @@ abstract final class HopperTheme {
         indicatorColor: p.accent,
         indicatorShape: const StadiumBorder(),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        labelTextStyle: WidgetStateProperty.resolveWith((s) =>
-            text.labelSmall!.copyWith(
-              color: s.contains(WidgetState.selected) ? p.text : p.muted,
-              fontWeight: s.contains(WidgetState.selected)
-                  ? FontWeight.w800
-                  : FontWeight.w700,
-            )),
-        iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
-              size: HopperSize.icon,
-              color: s.contains(WidgetState.selected) ? p.onAccent : p.muted,
-            )),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => text.labelSmall!.copyWith(
+            color: s.contains(WidgetState.selected) ? p.text : p.muted,
+            fontWeight: s.contains(WidgetState.selected)
+                ? FontWeight.w800
+                : FontWeight.w700,
+          ),
+        ),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (s) => IconThemeData(
+            size: HopperSize.icon,
+            color: s.contains(WidgetState.selected) ? p.onAccent : p.muted,
+          ),
+        ),
       ),
 
       // Переключатели: шалфей + тёмный кружок / бежевый + серый кружок.
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? p.onAccent : p.muted),
-        trackColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? p.accent : p.off),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? p.onAccent : p.muted,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? p.accent : p.off,
+        ),
         trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
         thumbIcon: WidgetStateProperty.all(null),
       ),
 
       radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? p.accentText : p.off),
+        fillColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? p.accentText : p.off,
+        ),
       ),
 
       // Поля ввода: бежевая заливка, без рамки и подчёркивания.
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: p.chip,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        labelStyle: text.bodySmall
-            ?.copyWith(fontWeight: FontWeight.w700, color: p.muted),
-        floatingLabelStyle: text.bodySmall
-            ?.copyWith(fontWeight: FontWeight.w700, color: p.muted),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        labelStyle: text.bodySmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: p.muted,
+        ),
+        floatingLabelStyle: text.bodySmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: p.muted,
+        ),
         hintStyle: text.bodyMedium?.copyWith(color: p.muted),
         border: const OutlineInputBorder(
           borderRadius: BorderRadius.all(Radius.circular(HopperRadius.field)),
@@ -333,8 +349,9 @@ abstract final class HopperTheme {
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius:
-              const BorderRadius.all(Radius.circular(HopperRadius.field)),
+          borderRadius: const BorderRadius.all(
+            Radius.circular(HopperRadius.field),
+          ),
           borderSide: BorderSide(color: p.accentText, width: 1.5),
         ),
       ),
@@ -344,17 +361,22 @@ abstract final class HopperTheme {
       // SegmentedButton это приближает; точная копия — свой виджет на Row.
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          backgroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) ? p.accent : p.chip),
-          foregroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) ? p.onAccent : p.muted),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? p.accent : p.chip,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? p.onAccent : p.muted,
+          ),
           side: WidgetStateProperty.all(BorderSide.none),
           textStyle: WidgetStateProperty.all(text.labelLarge),
           minimumSize: WidgetStateProperty.all(const Size(0, 44)),
-          shape: WidgetStateProperty.all(const RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.all(Radius.circular(HopperRadius.segment)),
-          )),
+          shape: WidgetStateProperty.all(
+            const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(
+                Radius.circular(HopperRadius.segment),
+              ),
+            ),
+          ),
         ),
       ),
 
@@ -365,10 +387,14 @@ abstract final class HopperTheme {
           foregroundColor: p.onAccent,
           minimumSize: const Size.fromHeight(56),
           elevation: 0,
-          textStyle: text.labelLarge
-              ?.copyWith(fontSize: 16, fontWeight: FontWeight.w800),
+          textStyle: text.labelLarge?.copyWith(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
           shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(HopperRadius.button)),
+            borderRadius: BorderRadius.all(
+              Radius.circular(HopperRadius.button),
+            ),
           ),
         ),
       ),
@@ -387,8 +413,10 @@ abstract final class HopperTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: p.accentText,
-          textStyle: text.labelLarge
-              ?.copyWith(fontSize: 15, fontWeight: FontWeight.w800),
+          textStyle: text.labelLarge?.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
 
