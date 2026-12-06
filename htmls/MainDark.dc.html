@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Hopper — главная (тёмная тема)</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button,input{font-family:inherit}
+input::placeholder{color:#B3A795;opacity:1}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;box-sizing:border-box;background:var(--bg);color:var(--tx);font-family:'Nunito',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;--bg:#1C1915;--card:#26221D;--chip:#332D26;--line:#3A342C;--div:#302A23;--off:#4D453A;--tx:#EDE5D8;--mut:#B3A795;--acc:#A9C2A1;--on-acc:#1C2619;--acc-tx:#B7CDB0;--warn:#5A3A2A;--on-warn:#F0C9B0">
+  <header style="height:56px;box-sizing:border-box;padding:12px 16px 0;display:flex;align-items:center;justify-content:flex-end">
+    <a href="SettingsDark.dc.html" aria-label="Настройки" style="width:44px;height:44px;border-radius:22px;background:var(--chip);color:var(--tx);display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M40,92H70.06a36,36,0,0,0,67.88,0H216a12,12,0,0,0,0-24H137.94a36,36,0,0,0-67.88,0H40a12,12,0,0,0,0,24Zm64-24A12,12,0,1,1,92,80,12,12,0,0,1,104,68Zm112,96H201.94a36,36,0,0,0-67.88,0H40a12,12,0,0,0,0,24h94.06a36,36,0,0,0,67.88,0H216a12,12,0,0,0,0-24Zm-48,24a12,12,0,1,1,12-12A12,12,0,0,1,168,188Z"></path></svg></a>
+  </header>
+
+  <section style="flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 20px 32px">
+    <div style="width:200px;height:200px;border-radius:100px;background:{{ring2}};display:flex;align-items:center;justify-content:center">
+      <div style="width:172px;height:172px;border-radius:86px;background:{{ring1}};display:flex;align-items:center;justify-content:center">
+        <button aria-label="{{btnLabel}}" onClick="{{toggle}}" style="width:148px;height:148px;border-radius:74px;border:0;background:{{btnBg}};color:{{btnFg}};display:flex;align-items:center;justify-content:center;cursor:pointer">
+          <svg aria-hidden="true" viewBox="0 0 256 256" width="52" height="52" fill="currentColor" style="flex:none;display:block;"><path d="M116,128V48a12,12,0,0,1,24,0v80a12,12,0,0,1-24,0Zm66.55-82a12,12,0,0,0-13.1,20.1C191.41,80.37,204,103,204,128a76,76,0,0,1-152,0c0-25,12.59-47.63,34.55-61.95A12,12,0,0,0,73.45,46C44.56,64.78,28,94.69,28,128a100,100,0,0,0,200,0C228,94.69,211.44,64.78,182.55,46Z"></path></svg>
+        </button>
+      </div>
+    </div>
+    <h1 style="margin:22px 0 0;font-size:24px;line-height:30px;font-weight:800">{{status}}</h1>
+    <p style="margin:2px 0 0;font-size:14px;line-height:20px;color:var(--mut)">{{statusSub}}</p>
+
+    <div style="align-self:stretch;margin-top:40px;background:var(--card);border-radius:24px;overflow:hidden">
+    <a href="ProxiesDark.dc.html" style="display:flex;align-items:center;gap:12px;padding:12px 10px 12px 16px">
+      <span aria-hidden="true" style="width:40px;height:40px;border-radius:20px;background:var(--chip);display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M208,36H48A20,20,0,0,0,28,56V200a20,20,0,0,0,20,20H208a20,20,0,0,0,20-20V56A20,20,0,0,0,208,36Zm-4,24v56H52V60ZM52,196V140H204v56ZM160,88a16,16,0,1,1,16,16A16,16,0,0,1,160,88Zm32,80a16,16,0,1,1-16-16A16,16,0,0,1,192,168Z"></path></svg></span>
+      <span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size: 16px; line-height: 22px; font-weight: 800">Мой прокси</span>
+        <span style="font-size: 13px; line-height: 18px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">de1.example.net:1080</span>
+      </span>
+      <svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;color:var(--mut);padding:0 6px"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg>
+    </a>
+    <a href="RulesDark.dc.html" style="display:flex;align-items:center;gap:12px;padding:12px 10px 12px 16px;border-top:1px solid var(--div)">
+      <span aria-hidden="true" style="width:40px;height:40px;border-radius:20px;background:var(--chip);display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M100,36H56A20,20,0,0,0,36,56v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V56A20,20,0,0,0,100,36ZM96,96H60V60H96ZM200,36H156a20,20,0,0,0-20,20v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V56A20,20,0,0,0,200,36Zm-4,60H160V60h36Zm-96,40H56a20,20,0,0,0-20,20v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V156A20,20,0,0,0,100,136Zm-4,60H60V160H96Zm104-60H156a20,20,0,0,0-20,20v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V156A20,20,0,0,0,200,136Zm-4,60H160V160h36Z"></path></svg></span>
+      <span style="flex:1;min-width:0;display:flex;flex-direction:column">
+        <span style="font-size:16px;line-height:22px;font-weight:800">Все приложения</span>
+        <span style="font-size:13px;line-height:18px;color:var(--mut)">Весь трафик идёт через прокси</span>
+      </span>
+      <svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;color:var(--mut);padding:0 6px"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"></path></svg>
+    </a>
+    </div>
+  </section>
+
+  <nav aria-label="Основная навигация" style="background:var(--card);border-top:1px solid var(--line);padding:8px 20px 20px;display:flex;justify-content:space-around">
+    <a href="MainDark.dc.html" aria-current="page" style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:84px;font-size:12px;font-weight:800;color:var(--tx)"><span style="width:64px;height:32px;border-radius:16px;background:var(--acc);color:var(--on-acc);display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M224,120v96a8,8,0,0,1-8,8H160a8,8,0,0,1-8-8V164a4,4,0,0,0-4-4H108a4,4,0,0,0-4,4v52a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V120a16,16,0,0,1,4.69-11.31l80-80a16,16,0,0,1,22.62,0l80,80A16,16,0,0,1,224,120Z"></path></svg></span>Главная</a>
+    <a href="ProxiesDark.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:84px;font-size:12px;font-weight:700;color:var(--mut)"><span style="width:64px;height:32px;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M208,36H48A20,20,0,0,0,28,56V200a20,20,0,0,0,20,20H208a20,20,0,0,0,20-20V56A20,20,0,0,0,208,36Zm-4,24v56H52V60ZM52,196V140H204v56ZM160,88a16,16,0,1,1,16,16A16,16,0,0,1,160,88Zm32,80a16,16,0,1,1-16-16A16,16,0,0,1,192,168Z"></path></svg></span>Прокси</a>
+    <a href="RulesDark.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:84px;font-size:12px;font-weight:700;color:var(--mut)"><span style="width:64px;height:32px;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M100,36H56A20,20,0,0,0,36,56v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V56A20,20,0,0,0,100,36ZM96,96H60V60H96ZM200,36H156a20,20,0,0,0-20,20v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V56A20,20,0,0,0,200,36Zm-4,60H160V60h36Zm-96,40H56a20,20,0,0,0-20,20v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V156A20,20,0,0,0,100,136Zm-4,60H60V160H96Zm104-60H156a20,20,0,0,0-20,20v44a20,20,0,0,0,20,20h44a20,20,0,0,0,20-20V156A20,20,0,0,0,200,136Zm-4,60H160V160h36Z"></path></svg></span>Приложения</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const on = !(this.state && this.state.off);
+    return {
+      toggle: () => this.setState({ off: on }),
+      btnLabel: on ? 'Отключить' : 'Подключить',
+      status: on ? 'Подключено' : 'Отключено',
+      statusSub: on ? 'Мой прокси · 62 мс' : 'Нажмите, чтобы подключиться',
+      btnBg: on ? 'var(--acc)' : 'var(--chip)',
+      btnFg: on ? 'var(--on-acc)' : 'var(--mut)',
+      ring1: on ? '#A9C2A166' : 'transparent',
+      ring2: on ? '#A9C2A133' : 'transparent'
+    };
+  }
+}
+</script>
+</body>
+</html>

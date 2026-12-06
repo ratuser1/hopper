@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Hopper — настройки (тёмная тема)</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button,input{font-family:inherit}
+input::placeholder{color:#B3A795;opacity:1}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;box-sizing:border-box;background:var(--bg);color:var(--tx);font-family:'Nunito',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;--bg:#1C1915;--card:#26221D;--chip:#332D26;--line:#3A342C;--div:#302A23;--off:#4D453A;--tx:#EDE5D8;--mut:#B3A795;--acc:#A9C2A1;--on-acc:#1C2619;--acc-tx:#B7CDB0;--warn:#5A3A2A;--on-warn:#F0C9B0">
+  <header style="height:68px;box-sizing:border-box;padding:12px 20px 0;display:flex;align-items:center;gap:12px">
+    <a href="MainDark.dc.html" aria-label="Назад" style="width:44px;height:44px;border-radius:22px;background:var(--chip);color:var(--tx);display:flex;align-items:center;justify-content:center;flex:none"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M228,128a12,12,0,0,1-12,12H69l51.52,51.51a12,12,0,0,1-17,17l-72-72a12,12,0,0,1,0-17l72-72a12,12,0,0,1,17,17L69,116H216A12,12,0,0,1,228,128Z"></path></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:800">Настройки</h1>
+  </header>
+
+  <div style="flex:1;min-height:0;padding:8px 20px 20px;display:flex;flex-direction:column;gap:8px">
+    <p style="margin:6px 4px 0;font-size:13px;font-weight:700;color:var(--mut)">Подключение</p>
+    <section style="background:var(--card);border-radius:24px;overflow:hidden">
+      <div style="display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 6px 8px 16px;box-sizing:border-box;border-top:none">
+        <span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size:16px;line-height:22px;font-weight:700">Автозапуск</span><span style="font-size:13px;line-height:18px;color:var(--mut)">Подключаться при включении телефона</span></span>
+        <button role="switch" aria-checked="{{auto.on}}" aria-label="Автозапуск" onClick="{{auto.toggle}}" style="width:60px;height:44px;border:0;padding:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none">
+          <span style="position:relative;display:block;width:52px;height:32px;border-radius:16px;background:{{auto.track}}"><span aria-hidden="true" style="position:absolute;top:3px;left:{{auto.left}};width:26px;height:26px;border-radius:13px;background:{{auto.knob}}"></span></span>
+        </button>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 6px 8px 16px;box-sizing:border-box;border-top:1px solid var(--div)">
+        <span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size:16px;line-height:22px;font-weight:700">Переподключение</span><span style="font-size:13px;line-height:18px;color:var(--mut)">Восстанавливать связь при обрыве</span></span>
+        <button role="switch" aria-checked="{{re.on}}" aria-label="Переподключение" onClick="{{re.toggle}}" style="width:60px;height:44px;border:0;padding:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none">
+          <span style="position:relative;display:block;width:52px;height:32px;border-radius:16px;background:{{re.track}}"><span aria-hidden="true" style="position:absolute;top:3px;left:{{re.left}};width:26px;height:26px;border-radius:13px;background:{{re.knob}}"></span></span>
+        </button>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 6px 8px 16px;box-sizing:border-box;border-top:1px solid var(--div)">
+        <span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size:16px;line-height:22px;font-weight:700">Скорость в уведомлении</span><span style="font-size:13px;line-height:18px;color:var(--mut)">Показывать трафик в шторке</span></span>
+        <button role="switch" aria-checked="{{spd.on}}" aria-label="Скорость в уведомлении" onClick="{{spd.toggle}}" style="width:60px;height:44px;border:0;padding:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none">
+          <span style="position:relative;display:block;width:52px;height:32px;border-radius:16px;background:{{spd.track}}"><span aria-hidden="true" style="position:absolute;top:3px;left:{{spd.left}};width:26px;height:26px;border-radius:13px;background:{{spd.knob}}"></span></span>
+        </button>
+      </div>
+    </section>
+    <p style="margin:6px 4px 0;font-size:13px;font-weight:700;color:var(--mut)">Оформление</p>
+    <div role="group" aria-label="Тема" style="background:var(--chip);border-radius:18px;padding:4px;display:flex;gap:4px">
+      <sc-for list="{{themes}}" as="t" hint-placeholder-count="3">
+        <button aria-pressed="{{t.on}}" onClick="{{t.pick}}" style="flex:1;height:40px;border-radius:14px;border:0;background:{{t.bg}};color:{{t.fg}};font-size:14px;font-weight:700;cursor:pointer">{{t.label}}</button>
+      </sc-for>
+    </div>
+    <p style="margin:6px 4px 0;font-size:13px;font-weight:700;color:var(--mut)">Данные</p>
+    <section style="background:var(--card);border-radius:24px;overflow:hidden">
+      <button style="width:100%;display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 16px;box-sizing:border-box;border:0;border-top:none;background:transparent;color:var(--tx);text-align:left;font-family:inherit;cursor:pointer">
+        <svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;color:var(--mut)"><path d="M228,144v64a12,12,0,0,1-12,12H40a12,12,0,0,1-12-12V144a12,12,0,0,1,24,0v52H204V144a12,12,0,0,1,24,0ZM96.49,80.49,116,61v83a12,12,0,0,0,24,0V61l19.51,19.52a12,12,0,1,0,17-17l-40-40a12,12,0,0,0-17,0l-40,40a12,12,0,1,0,17,17Z"></path></svg>
+        <span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size:16px;line-height:22px;font-weight:700">Экспорт прокси</span><span style="font-size:13px;line-height:18px;color:var(--mut)">Сохранить список в файл</span></span>
+      </button>
+      <button style="width:100%;display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 16px;box-sizing:border-box;border:0;border-top:1px solid var(--div);background:transparent;color:var(--tx);text-align:left;font-family:inherit;cursor:pointer">
+        <svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;color:var(--mut)"><path d="M228,144v64a12,12,0,0,1-12,12H40a12,12,0,0,1-12-12V144a12,12,0,0,1,24,0v52H204V144a12,12,0,0,1,24,0Zm-108.49,8.49a12,12,0,0,0,17,0l40-40a12,12,0,0,0-17-17L140,115V32a12,12,0,0,0-24,0v83L96.49,95.51a12,12,0,0,0-17,17Z"></path></svg>
+        <span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size:16px;line-height:22px;font-weight:700">Импорт прокси</span><span style="font-size:13px;line-height:18px;color:var(--mut)">Загрузить из файла или текста</span></span>
+      </button>
+    </section>
+    <p style="margin:auto 0 0;text-align:center;font-size:13px;color:var(--mut)">https://github.com/ratuser1/hopper (мок)</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const v = Object.assign({ auto: false, re: true, spd: true }, s.sw || {});
+    const mk = (k) => ({
+      on: v[k], track: v[k] ? 'var(--acc)' : 'var(--off)', knob: v[k] ? 'var(--on-acc)' : 'var(--mut)', left: v[k] ? '23px' : '3px',
+      toggle: () => this.setState({ sw: Object.assign({}, v, { [k]: !v[k] }) })
+    });
+    const theme = s.theme || 'sys';
+    const themes = [['sys','Системная'],['light','Светлая'],['dark','Тёмная']].map((t) => ({
+      label: t[1], on: theme === t[0], bg: theme === t[0] ? 'var(--acc)' : 'transparent', fg: theme === t[0] ? 'var(--on-acc)' : 'var(--mut)',
+      pick: () => this.setState({ theme: t[0] })
+    }));
+    return { auto: mk('auto'), re: mk('re'), spd: mk('spd'), themes: themes };
+  }
+}
+</script>
+</body>
+</html>

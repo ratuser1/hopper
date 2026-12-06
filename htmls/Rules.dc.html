@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Hopper — приложения</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button,input{font-family:inherit}
+input::placeholder{color:#6F6556;opacity:1}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;box-sizing:border-box;background:var(--bg);color:var(--tx);font-family:'Nunito',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;--bg:#F4EEE3;--card:#FBF8F2;--chip:#EAE1D1;--line:#E6DCC9;--div:#EFE6D6;--off:#D8CDB9;--tx:#3A3228;--mut:#6F6556;--acc:#B7CDB0;--on-acc:#2F2A24;--acc-tx:#56664F;--warn:#EBC3A8;--on-warn:#5A3A25">
+  <header style="height:64px;box-sizing:border-box;padding:16px 20px 0;display:flex;align-items:center">
+    <h1 style="margin:0;font-size:26px;font-weight:800;letter-spacing:-0.01em">Приложения</h1>
+  </header>
+
+  <div style="flex:1;min-height:0;padding:12px 20px 0;display:flex;flex-direction:column;gap:10px">
+    <div role="group" aria-label="Что пускать через прокси" style="background:var(--chip);border-radius:18px;padding:4px;display:flex;gap:4px;flex:none">
+      <sc-for list="{{segs}}" as="seg" hint-placeholder-count="3">
+        <button aria-pressed="{{seg.on}}" onClick="{{seg.pick}}" style="flex:1;min-width:0;height:40px;border-radius:14px;border:0;background:{{seg.bg}};color:{{seg.fg}};font-size:14px;font-weight:700;cursor:pointer">{{seg.label}}</button>
+      </sc-for>
+    </div>
+    <p style="margin:0 4px;font-size:13px;line-height:18px;color:var(--mut);flex:none">{{hint}}</p>
+
+    <sc-if value="{{ showList }}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex;gap:8px;flex:none">
+        <label style="flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:44px;border-radius:16px;background:var(--chip);padding:0 14px">
+          <svg aria-hidden="true" viewBox="0 0 256 256" width="20" height="20" fill="currentColor" style="flex:none;display:block;color:var(--mut)"><path d="M232.49,215.51,185,168a92.12,92.12,0,1,0-17,17l47.53,47.54a12,12,0,0,0,17-17ZM44,112a68,68,0,1,1,68,68A68.07,68.07,0,0,1,44,112Z"></path></svg>
+          <input type="search" aria-label="Поиск приложения" placeholder="Найти приложение" style="flex:1;min-width:0;border:0;background:transparent;font-size:15px;color:var(--tx);outline:none">
+        </label>
+        <button aria-pressed="{{sys}}" onClick="{{toggleSys}}" style="height:44px;padding:0 12px;border-radius:16px;border:0;background:{{sysBg}};color:var(--tx);font-size:13px;font-weight:700;cursor:pointer">Системные</button>
+      </div>
+
+      <div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:12px">
+        <p style="margin:2px 4px 0;font-size:13px;font-weight:700;color:var(--mut)">Отмечены · {{count}}</p>
+        <section style="background:var(--card);border-radius:24px;overflow:hidden;flex:none">
+          <sc-for list="{{picked}}" as="app" hint-placeholder-count="3">
+            <div style="display:flex;align-items:center;gap:12px;height:60px;padding:0 6px 0 14px;border-top:{{app.divider}}">
+              <span aria-hidden="true" style="width:36px;height:36px;border-radius:12px;background:var(--chip);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;flex:none">{{app.letter}}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size:15px;line-height:20px;font-weight:700">{{app.name}}</span><span style="font-size:12px;line-height:16px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{app.pkg}}</span></span>
+              <button role="checkbox" aria-checked="true" aria-label="{{app.name}}" onClick="{{app.toggle}}" style="width:48px;height:44px;border:0;background:transparent;color:var(--acc-tx);display:flex;align-items:center;justify-content:center;cursor:pointer"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm45.66,85.66-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32Z"></path></svg></button>
+            </div>
+          </sc-for>
+        </section>
+        <p style="margin:6px 4px 0;font-size:13px;font-weight:700;color:var(--mut)">Остальные</p>
+        <section style="background:var(--card);border-radius:24px;overflow:hidden;flex:none">
+          <sc-for list="{{rest}}" as="app" hint-placeholder-count="5">
+            <div style="display:flex;align-items:center;gap:12px;height:60px;padding:0 6px 0 14px;border-top:{{app.divider}}">
+              <span aria-hidden="true" style="width:36px;height:36px;border-radius:12px;background:var(--chip);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;flex:none">{{app.letter}}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size:15px;line-height:20px;font-weight:700">{{app.name}}</span><span style="font-size:12px;line-height:16px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{app.pkg}}</span></span>
+              <button role="checkbox" aria-checked="false" aria-label="{{app.name}}" onClick="{{app.toggle}}" style="width:48px;height:44px;border:0;background:transparent;color:var(--off);display:flex;align-items:center;justify-content:center;cursor:pointer"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M128,20A108,108,0,1,0,236,128,108.12,108.12,0,0,0,128,20Zm0,192a84,84,0,1,1,84-84A84.09,84.09,0,0,1,128,212Z"></path></svg></button>
+            </div>
+          </sc-for>
+        </section>
+      </div>
+    </sc-if>
+  </div>
+
+  <nav aria-label="Основная навигация" style="background:var(--card);border-top:1px solid var(--line);padding:8px 20px 20px;display:flex;justify-content:space-around">
+    <a href="Main.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:84px;font-size:12px;font-weight:700;color:var(--mut)"><span style="width:64px;height:32px;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M222.14,105.85l-80-80a20,20,0,0,0-28.28,0l-80,80A19.86,19.86,0,0,0,28,120v96a12,12,0,0,0,12,12h64a12,12,0,0,0,12-12V164h24v52a12,12,0,0,0,12,12h64a12,12,0,0,0,12-12V120A19.86,19.86,0,0,0,222.14,105.85ZM204,204H164V152a12,12,0,0,0-12-12H104a12,12,0,0,0-12,12v52H52V121.65l76-76,76,76Z"></path></svg></span>Главная</a>
+    <a href="Proxies.dc.html" style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:84px;font-size:12px;font-weight:700;color:var(--mut)"><span style="width:64px;height:32px;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M208,36H48A20,20,0,0,0,28,56V200a20,20,0,0,0,20,20H208a20,20,0,0,0,20-20V56A20,20,0,0,0,208,36Zm-4,24v56H52V60ZM52,196V140H204v56ZM160,88a16,16,0,1,1,16,16A16,16,0,0,1,160,88Zm32,80a16,16,0,1,1-16-16A16,16,0,0,1,192,168Z"></path></svg></span>Прокси</a>
+    <a href="Rules.dc.html" aria-current="page" style="display:flex;flex-direction:column;align-items:center;gap:4px;min-width:84px;font-size:12px;font-weight:800;color:var(--tx)"><span style="width:64px;height:32px;border-radius:16px;background:var(--acc);color:var(--on-acc);display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M120,56v48a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V56A16,16,0,0,1,56,40h48A16,16,0,0,1,120,56Zm80-16H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm-96,96H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm96,0H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Z"></path></svg></span>Приложения</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const APPS = [["tg", "Telegram", "org.telegram.messenger"], ["ch", "Chrome", "com.android.chrome"], ["ig", "Instagram", "com.instagram.android"], ["yt", "YouTube", "com.google.android.youtube"], ["dc", "Discord", "com.discord"], ["sp", "Spotify", "com.spotify.music"], ["wa", "WhatsApp", "com.whatsapp"], ["bk", "Банк", "ru.bank.mobile"], ["ma", "Карты", "com.google.android.apps.maps"], ["st", "Steam", "com.valvesoftware.android.steam.community"]];
+    const SYS = [["sy1","Google Play","com.android.vending"],["sy2","Сервисы Google","com.google.android.gms"]];
+    const s = this.state || {};
+    const on = s.on || { tg: true, ch: true, dc: true };
+    const mode = s.mode || 'only';
+    const sys = !!s.sys;
+    const segs = [['all','Все'],['only','Только эти'],['except','Кроме этих']].map((g) => ({
+      label: g[1], on: mode === g[0],
+      bg: mode === g[0] ? 'var(--acc)' : 'transparent', fg: mode === g[0] ? 'var(--on-acc)' : 'var(--mut)',
+      pick: () => this.setState({ mode: g[0] })
+    }));
+    const HINTS = { all: 'Весь трафик телефона идёт через прокси. Ничего настраивать не нужно.', only: 'Через прокси идут только отмеченные приложения, остальные напрямую.', except: 'Через прокси идёт всё, кроме отмеченных приложений.' };
+    const list = sys ? APPS.concat(SYS) : APPS;
+    const mk = (a, i) => ({ name: a[1], pkg: a[2], letter: a[1][0], divider: i === 0 ? 'none' : '1px solid var(--div)',
+      toggle: () => this.setState({ on: Object.assign({}, on, { [a[0]]: !on[a[0]] }) }) });
+    const picked = list.filter((a) => on[a[0]]).map(mk);
+    const rest = list.filter((a) => !on[a[0]]).map(mk);
+    return { segs: segs, hint: mode === 'except' ? HINTS.except : HINTS[mode], showList: mode !== 'all',
+      picked: picked, rest: rest, count: picked.length,
+      sys: sys, sysBg: sys ? 'var(--acc)' : 'var(--chip)', toggleSys: () => this.setState({ sys: !sys }) };
+  }
+}
+</script>
+</body>
+</html>

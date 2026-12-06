@@ -1,0 +1,117 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Главная",
+      "is_interactive": true
+    },
+    {
+      "file": "Proxies.dc.html",
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Прокси",
+      "is_interactive": true
+    },
+    {
+      "file": "AddProxy.dc.html",
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Новый прокси",
+      "is_interactive": true
+    },
+    {
+      "file": "Rules.dc.html",
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Приложения",
+      "is_interactive": true
+    },
+    {
+      "file": "Settings.dc.html",
+      "x": 1880,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Настройки",
+      "is_interactive": true
+    },
+    {
+      "file": "MainDark.dc.html",
+      "x": 0,
+      "y": 1220,
+      "w": 390,
+      "h": 844,
+      "title": "Главная · тёмная",
+      "is_interactive": true
+    },
+    {
+      "file": "ProxiesDark.dc.html",
+      "x": 470,
+      "y": 1220,
+      "w": 390,
+      "h": 844,
+      "title": "Прокси · тёмная",
+      "is_interactive": true
+    },
+    {
+      "file": "AddProxyDark.dc.html",
+      "x": 940,
+      "y": 1220,
+      "w": 390,
+      "h": 844,
+      "title": "Новый прокси · тёмная",
+      "is_interactive": true
+    },
+    {
+      "file": "RulesDark.dc.html",
+      "x": 1410,
+      "y": 1220,
+      "w": 390,
+      "h": 844,
+      "title": "Приложения · тёмная",
+      "is_interactive": true
+    },
+    {
+      "file": "SettingsDark.dc.html",
+      "x": 1880,
+      "y": 1220,
+      "w": 390,
+      "h": 844,
+      "title": "Настройки · тёмная",
+      "is_interactive": true
+    }
+  ],
+  "annotations": [
+    {
+      "id": "t1",
+      "x": 0,
+      "y": -260,
+      "w": 240,
+      "maxW": 2270,
+      "text": "Hopper: экраны приложения",
+      "kind": "title1"
+    },
+    {
+      "id": "t2",
+      "x": 0,
+      "y": 960,
+      "w": 240,
+      "maxW": 2270,
+      "text": "Тёмная тема",
+      "kind": "title1"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

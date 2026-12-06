@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Hopper — новый прокси (тёмная тема)</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button,input{font-family:inherit}
+input::placeholder{color:#B3A795;opacity:1}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;box-sizing:border-box;background:var(--bg);color:var(--tx);font-family:'Nunito',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;--bg:#1C1915;--card:#26221D;--chip:#332D26;--line:#3A342C;--div:#302A23;--off:#4D453A;--tx:#EDE5D8;--mut:#B3A795;--acc:#A9C2A1;--on-acc:#1C2619;--acc-tx:#B7CDB0;--warn:#5A3A2A;--on-warn:#F0C9B0">
+  <header style="height:68px;box-sizing:border-box;padding:12px 20px 0;display:flex;align-items:center;gap:12px">
+    <a href="ProxiesDark.dc.html" aria-label="Закрыть" style="width:44px;height:44px;border-radius:22px;background:var(--chip);color:var(--tx);display:flex;align-items:center;justify-content:center;flex:none"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M208.49,191.51a12,12,0,0,1-17,17L128,145,64.49,208.49a12,12,0,0,1-17-17L111,128,47.51,64.49a12,12,0,0,1,17-17L128,111l63.51-63.52a12,12,0,0,1,17,17L145,128Z"></path></svg></a>
+    <h1 style="margin:0;font-size:22px;font-weight:800">Новый прокси</h1>
+  </header>
+
+  <div style="flex:1;min-height:0;padding:12px 20px 0;display:flex;flex-direction:column;gap:12px">
+    <button style="height:52px;border:0;border-radius:20px;background:var(--card);color:var(--tx);display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:700;cursor:pointer"><svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;"><path d="M172,164a12,12,0,0,1-12,12H96a12,12,0,0,1,0-24h64A12,12,0,0,1,172,164Zm-12-52H96a12,12,0,0,0,0,24h64a12,12,0,0,0,0-24Zm60-64V216a20,20,0,0,1-20,20H56a20,20,0,0,1-20-20V48A20,20,0,0,1,56,28H90.53a51.88,51.88,0,0,1,74.94,0H200A20,20,0,0,1,220,48ZM100.29,60h55.42a28,28,0,0,0-55.42,0ZM196,52H178.59A52.13,52.13,0,0,1,180,64v8a12,12,0,0,1-12,12H88A12,12,0,0,1,76,72V64a52.13,52.13,0,0,1,1.41-12H60V212H196Z"></path></svg>Вставить из буфера</button>
+
+    <div role="group" aria-label="Тип" style="background:var(--chip);border-radius:18px;padding:4px;display:flex;gap:4px;margin-top:4px">
+      <sc-for list="{{types}}" as="t" hint-placeholder-count="2">
+        <button aria-pressed="{{t.on}}" onClick="{{t.pick}}" style="flex:1;height:40px;border-radius:14px;border:0;background:{{t.bg}};color:{{t.fg}};font-size:14px;font-weight:700;cursor:pointer">{{t.label}}</button>
+      </sc-for>
+    </div>
+
+    <div style="display:flex;gap:8px">
+      <label style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;height:56px;box-sizing:border-box;padding:6px 16px;border-radius:16px;background:var(--chip)">
+        <span style="font-size:12px;line-height:16px;font-weight:700;color:var(--mut)">Адрес</span>
+        <input value="de1.example.net" style="border:0;background:transparent;padding:0;font-size:16px;line-height:22px;font-weight:600;color:var(--tx);outline:none;width:100%">
+      </label>
+      <label style="width:96px;flex:none;display:flex;flex-direction:column;justify-content:center;height:56px;box-sizing:border-box;padding:6px 16px;border-radius:16px;background:var(--chip)">
+        <span style="font-size:12px;line-height:16px;font-weight:700;color:var(--mut)">Порт</span>
+        <input value="1080" inputmode="numeric" style="border:0;background:transparent;padding:0;font-size:16px;line-height:22px;font-weight:600;color:var(--tx);outline:none;width:100%">
+      </label>
+    </div>
+
+    <button aria-expanded="{{authOpen}}" onClick="{{toggleAuth}}" style="height:40px;padding:0 4px;border:0;background:transparent;color:var(--tx);display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:700;cursor:pointer">Логин и пароль<svg aria-hidden="true" viewBox="0 0 256 256" width="22" height="22" fill="currentColor" style="flex:none;display:block;color:var(--mut);transform:{{authRot}}"><path d="M216.49,104.49l-80,80a12,12,0,0,1-17,0l-80-80a12,12,0,0,1,17-17L128,159l71.51-71.52a12,12,0,0,1,17,17Z"></path></svg></button>
+    <sc-if value="{{ authOpen }}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex;gap:8px;margin-top:-4px">
+      <label style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;height:56px;box-sizing:border-box;padding:6px 16px;border-radius:16px;background:var(--chip)">
+        <span style="font-size:12px;line-height:16px;font-weight:700;color:var(--mut)">Логин</span>
+        <input value="user" style="border:0;background:transparent;padding:0;font-size:16px;line-height:22px;font-weight:600;color:var(--tx);outline:none;width:100%">
+      </label>
+      <label style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;height:56px;box-sizing:border-box;padding:6px 16px;border-radius:16px;background:var(--chip)">
+        <span style="font-size:12px;line-height:16px;font-weight:700;color:var(--mut)">Пароль</span>
+        <input type="password" value="secret123" style="border:0;background:transparent;padding:0;font-size:16px;line-height:22px;font-weight:600;color:var(--tx);outline:none;width:100%">
+      </label>
+      </div>
+    </sc-if>
+
+      <label style="margin-top:4px;display:flex;flex-direction:column;justify-content:center;height:56px;box-sizing:border-box;padding:6px 16px;border-radius:16px;background:var(--chip)">
+        <span style="font-size:12px;line-height:16px;font-weight:700;color:var(--mut)">Название (необязательно)</span>
+        <input placeholder="de1.example.net" style="border:0;background:transparent;padding:0;font-size:16px;line-height:22px;font-weight:600;color:var(--tx);outline:none;width:100%">
+      </label>
+  </div>
+
+  <footer style="padding:12px 20px 24px">
+    <button style="width:100%;height:56px;border:0;border-radius:20px;background:var(--acc);color:var(--on-acc);font-size:16px;font-weight:800;cursor:pointer">Сохранить</button>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const kind = s.kind || 'socks5';
+    const types = [['socks5','SOCKS5'],['http','HTTP']].map((t) => ({
+      label: t[1], on: kind === t[0],
+      bg: kind === t[0] ? 'var(--acc)' : 'transparent', fg: kind === t[0] ? 'var(--on-acc)' : 'var(--mut)',
+      pick: () => this.setState({ kind: t[0] })
+    }));
+    const authOpen = s.auth !== false;
+    return {
+      types: types,
+      authOpen: authOpen, authRot: authOpen ? 'rotate(180deg)' : 'none',
+      toggleAuth: () => this.setState({ auth: !authOpen })
+    };
+  }
+}
+</script>
+</body>
+</html>
