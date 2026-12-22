@@ -19,7 +19,10 @@ Future<HttpServer> _target() async {
 }
 
 /// Простейший SOCKS5-сервер с логином user/pass.
-Future<ServerSocket> _socks5({String user = 'user', String pass = 'pass'}) async {
+Future<ServerSocket> _socks5({
+  String user = 'user',
+  String pass = 'pass',
+}) async {
   final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   server.listen((c) async {
     final buf = <int>[];
@@ -59,8 +62,8 @@ Future<ServerSocket> _socks5({String user = 'user', String pass = 'pass'}) async
       host = utf8.decode(await take(l));
     } else {
       host = InternetAddress.fromRawAddress(
-              Uint8List.fromList(await take(req[3] == 1 ? 4 : 16)))
-          .address;
+        Uint8List.fromList(await take(req[3] == 1 ? 4 : 16)),
+      ).address;
     }
     final pb = await take(2);
     final remote = await Socket.connect(host, pb[0] << 8 | pb[1]);
@@ -74,8 +77,7 @@ Future<ServerSocket> _socks5({String user = 'user', String pass = 'pass'}) async
 }
 
 Future<String> _viaBridge(int bridgePort, String url) async {
-  final client = HttpClient()
-    ..findProxy = (_) => 'PROXY 127.0.0.1:$bridgePort';
+  final client = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:$bridgePort';
   try {
     final req = await client.getUrl(Uri.parse(url));
     final res = await req.close();
@@ -96,10 +98,14 @@ Future<String> _connectTunnel(int bridgePort, int targetPort) async {
     if (stage == 0 && out.toString().contains('\r\n\r\n')) {
       stage = 1;
       out.clear();
-      s.write('GET /tunnel HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
+      s.write(
+        'GET /tunnel HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n',
+      );
     }
   }, onDone: done.complete);
-  s.write('CONNECT localhost:$targetPort HTTP/1.1\r\nHost: localhost:$targetPort\r\n\r\n');
+  s.write(
+    'CONNECT localhost:$targetPort HTTP/1.1\r\nHost: localhost:$targetPort\r\n\r\n',
+  );
   await done.future.timeout(const Duration(seconds: 5));
   s.destroy();
   return out.toString();
@@ -118,47 +124,139 @@ void main() {
   });
 
   Proxy socksProxy({String pass = 'pass'}) => Proxy(
-        id: 's',
-        type: ProxyType.socks5,
-        host: '127.0.0.1',
-        port: socks.port,
-        username: 'user',
-        password: pass,
-      );
+    id: 's',
+    type: ProxyType.socks5,
+    host: '127.0.0.1',
+    port: socks.port,
+    username: 'user',
+    password: pass,
+  );
 
   test('SOCKS5 с логином: обычный http-запрос', () async {
     final b = LocalBridge();
-    final port = await b.start(socksProxy());
-    expect(await _viaBridge(port, 'http://localhost:${target.port}/a'),
-        '200 hello /a');
+    final port = await b.start([socksProxy()]);
+    expect(
+      await _viaBridge(port, 'http://localhost:${target.port}/a'),
+      '200 hello /a',
+    );
     expect(b.bytesDown, greaterThan(0));
     await b.stop();
   });
 
   test('SOCKS5 с логином: CONNECT-туннель', () async {
     final b = LocalBridge();
-    final port = await b.start(socksProxy());
+    final port = await b.start([socksProxy()]);
     expect(await _connectTunnel(port, target.port), contains('hello /tunnel'));
     await b.stop();
   });
 
   test('probe ловит неверный пароль', () async {
-    expect(await LocalBridge.probe(socksProxy(pass: 'nope')),
-        'Неверный логин или пароль');
-    expect(await LocalBridge.probe(socksProxy()), isNull);
+    expect(
+      await LocalBridge.probe([socksProxy(pass: 'nope')]),
+      'Неверный логин или пароль',
+    );
+    expect(await LocalBridge.probe([socksProxy()]), isNull);
+  });
+
+  test('HTTP probe sends credentials to the proxy and reports a 407', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    final requests = <String>[];
+    server.listen((connection) async {
+      final header = StringBuffer();
+      await for (final chunk in connection) {
+        header.write(latin1.decode(chunk));
+        if (!header.toString().contains('\r\n\r\n')) continue;
+        final input = header.toString();
+        requests.add(input);
+        final code =
+            input.contains('Proxy-Authorization: Basic dXNlcjpwYXNz\r\n')
+            ? '200 OK'
+            : '407 Proxy Authentication Required';
+        connection.write('HTTP/1.1 $code\r\nContent-Length: 0\r\n\r\n');
+        await connection.close();
+        return;
+      }
+    });
+    final proxy = socksProxy().copyWith(
+      type: ProxyType.http,
+      port: server.port,
+    );
+    expect(
+      await LocalBridge.probe([proxy.copyWith(password: 'wrong')]),
+      contains('логин и пароль'),
+    );
+    expect(await LocalBridge.probe([proxy]), isNull);
+    expect(requests, hasLength(2));
+    for (final header in requests) {
+      expect(header, startsWith('OPTIONS * HTTP/1.1\r\nHost: 127.0.0.1:'));
+      expect(header, contains('Max-Forwards: 0\r\n'));
+    }
   });
 
   test('HTTP-прокси сверху: цепочка мост → мост → сервер', () async {
     // Первый мост работает как «внешний» HTTP-прокси (без логина).
     final outer = LocalBridge();
-    final outerPort = await outer.start(socksProxy());
+    final outerPort = await outer.start([socksProxy()]);
     final b = LocalBridge();
-    final port = await b.start(Proxy(
-        id: 'h', type: ProxyType.http, host: '127.0.0.1', port: outerPort));
-    expect(await _viaBridge(port, 'http://localhost:${target.port}/b'),
-        '200 hello /b');
+    final port = await b.start([
+      Proxy(id: 'h', type: ProxyType.http, host: '127.0.0.1', port: outerPort),
+    ]);
+    expect(
+      await _viaBridge(port, 'http://localhost:${target.port}/b'),
+      '200 hello /b',
+    );
     expect(await _connectTunnel(port, target.port), contains('hello /tunnel'));
     await b.stop();
     await outer.stop();
+  });
+
+  test('цепочка: SOCKS5 через SOCKS5', () async {
+    final second = await _socks5(user: 'u2', pass: 'p2');
+    final hop2 = Proxy(
+      id: 's2',
+      type: ProxyType.socks5,
+      host: '127.0.0.1',
+      port: second.port,
+      username: 'u2',
+      password: 'p2',
+    );
+    final b = LocalBridge();
+    final port = await b.start([socksProxy(), hop2]);
+    expect(
+      await _viaBridge(port, 'http://localhost:${target.port}/chain'),
+      '200 hello /chain',
+    );
+    expect(await LocalBridge.probe([socksProxy(), hop2]), isNull);
+    await b.stop();
+    await second.close();
+  });
+
+  test('SOCKS5 на входе моста', () async {
+    final b = LocalBridge();
+    final port = await b.start([socksProxy()]);
+    final s = await Socket.connect('127.0.0.1', port);
+    final got = <int>[];
+    final done = Completer<void>();
+    s.listen(got.addAll, onDone: done.complete);
+    final host = utf8.encode('localhost');
+    s.add([5, 1, 0]);
+    s.add([
+      5,
+      1,
+      0,
+      3,
+      host.length,
+      ...host,
+      target.port >> 8,
+      target.port & 0xff,
+    ]);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    s.write('GET /s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n');
+    await done.future.timeout(const Duration(seconds: 5));
+    expect(got.sublist(0, 2), [5, 0]);
+    expect(latin1.decode(got.sublist(12)), contains('hello /s'));
+    s.destroy();
+    await b.stop();
   });
 }

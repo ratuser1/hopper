@@ -5,6 +5,7 @@ import '../widgets/icons.dart';
 
 import '../models/proxy.dart';
 import '../state/app_state.dart';
+import '../version.dart';
 import '../theme/hopper_theme.dart';
 import '../util/plural.dart';
 import '../widgets/common.dart';
@@ -14,22 +15,59 @@ class SettingsScreen extends StatelessWidget {
 
   static const _themes = [ThemeMode.system, ThemeMode.light, ThemeMode.dark];
 
-  Future<void> _export(BuildContext context, AppState s) async {
+  static Future<void> exportProxies(BuildContext context, AppState s) async {
     if (s.proxies.isEmpty) {
       showHopperToast(context, 'Список прокси пуст');
       return;
     }
-    await Clipboard.setData(ClipboardData(text: s.exportAll()));
-    if (context.mounted) {
-      final n = s.proxies.length;
-      showHopperToast(
-        context,
-        'Скопировано: $n ${plural(n, 'прокси', 'прокси', 'прокси')}',
+    await copyProfiles(context, s.proxies);
+  }
+
+  static Future<void> copyProfiles(
+    BuildContext context,
+    List<Proxy> proxies,
+  ) async {
+    if (proxies.any((proxy) => proxy.hasAuth)) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Скопировать данные доступа?'),
+          content: const Text(
+            'Ссылки содержат логины и пароли. Их смогут прочитать приложения с доступом к буферу обмена.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Отмена'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Скопировать'),
+            ),
+          ],
+        ),
       );
+      if (confirmed != true || !context.mounted) return;
+    }
+    try {
+      final links = proxies.map((proxy) => proxy.toUri()).join('\n');
+      await Clipboard.setData(ClipboardData(text: links));
+      if (context.mounted) {
+        showHopperToast(
+          context,
+          proxies.length == 1
+              ? 'Ссылка скопирована'
+              : 'Скопировано прокси — ${proxies.length}',
+        );
+      }
+    } on PlatformException {
+      if (context.mounted) {
+        showHopperToast(context, 'Не удалось записать в буфер обмена');
+      }
     }
   }
 
-  Future<void> _import(BuildContext context, AppState s) async {
+  static Future<void> importProxies(BuildContext context, AppState s) async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final list = Proxy.parseAll(data?.text ?? '');
     if (!context.mounted) return;
@@ -128,13 +166,13 @@ class SettingsScreen extends StatelessWidget {
                         icon: HopperIcons.uploadSimple,
                         title: 'Экспорт прокси',
                         subtitle: 'Скопировать список ссылок в буфер',
-                        onTap: () => _export(context, s),
+                        onTap: () => exportProxies(context, s),
                       ),
                       _ActionRow(
                         icon: HopperIcons.downloadSimple,
                         title: 'Импорт прокси',
                         subtitle: 'Добавить ссылки из буфера обмена',
-                        onTap: () => _import(context, s),
+                        onTap: () => importProxies(context, s),
                       ),
                     ],
                   ),
@@ -144,7 +182,7 @@ class SettingsScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 20),
               child: Text(
-                'Hopper 1.0 · github.com/ratuser1/hopper',
+                'Hopper $hopperVersion · github.com/ratuser1/hopper',
                 style: TextStyle(fontSize: 13, color: c.muted),
               ),
             ),

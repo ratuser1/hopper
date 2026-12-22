@@ -3,10 +3,14 @@
 
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
 
 #include <memory>
 
 #include "win32_window.h"
+
+class TrayPopup;
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -28,6 +32,16 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  using Value = flutter::EncodableValue;
+  using Channel = flutter::MethodChannel<Value>;
+  std::unique_ptr<Channel> channel_;
+  std::unique_ptr<TrayPopup> popup_;
+  Value snapshot_;
+  bool tray_available_ = false;
+  bool ready_ = false;
+  void ConfigureChannel();
+  void ShowTray();
+  bool TrayIcon(DWORD operation);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

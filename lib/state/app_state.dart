@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/proxy.dart';
 import '../services/connection_backend.dart';
+import '../services/local_bridge.dart';
 import '../services/ping.dart';
+import '../services/profile_store.dart';
 
 enum ConnectionStatus { off, connecting, on }
 
@@ -20,26 +23,41 @@ enum AppsMode {
   final String label;
 }
 
+/// Как перехватывать трафик на компьютере.
+enum ConnectMode {
+  system('Системный прокси'),
+  tun('Весь трафик (TUN)');
+
+  const ConnectMode(this.label);
+  final String label;
+}
+
 /// Всё состояние приложения + сохранение на диск.
 class AppState extends ChangeNotifier {
-  AppState._(this._prefs) : _backend = ConnectionBackend.forPlatform(_prefs);
+  AppState._(this._profiles, this._backend);
 
-  final SharedPreferences _prefs;
+  final ProfileStore _profiles;
+  bool _storageLocked = false;
   final ConnectionBackend _backend;
 
-  /// Трафик реально идёт через прокси (Windows) или пока только проверка (Android).
+  /// Поддерживается ли подключение на этой платформе.
   bool get routesTraffic => _backend.routesTraffic;
 
-  /// Есть ли экран «Приложения» на этой платформе.
+  /// Выбор приложений работает (Android — да; Windows — только в TUN).
   bool get perAppRouting => _backend.perAppRouting;
 
-  static Future<AppState> load() async {
-    final s = AppState._(await SharedPreferences.getInstance());
-    s._restore();
+  static Future<AppState> load({ConnectionBackend? backend}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final s = AppState._(
+      ProfileStore(prefs),
+      backend ?? ConnectionBackend.forPlatform(prefs),
+    );
+    s._backend.onStatus = s._externalStatus;
+    await s._restore();
     try {
       await s._backend.recover();
     } catch (e) {
-      debugPrint('Hopper: не удалось вернуть системные настройки: $e');
+      s._lastError = 'Не удалось восстановить состояние подключения: $e';
     }
     return s;
   }
@@ -63,17 +81,50 @@ class AppState extends ChangeNotifier {
   bool _checkingAll = false;
   bool get checkingAll => _checkingAll;
 
+  Proxy? byId(String? id) {
+    for (final p in _proxies) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// Не разрешаем переключению маршрута молча отбросить один из узлов.
+  bool canRouteVia(Proxy p, String? viaId) {
+    final ids = {p.id};
+    var next = viaId;
+    while (next != null) {
+      if (!ids.add(next) || ids.length > 6) return false;
+      final item = byId(next);
+      if (item == null) return false;
+      next = item.viaId;
+    }
+    return true;
+  }
+
+  List<Proxy> chainFor(Proxy p) {
+    final chain = <Proxy>[p];
+    var cur = byId(p.viaId);
+    while (cur != null && chain.length < 6 && !chain.contains(cur)) {
+      chain.insert(0, cur);
+      cur = byId(cur.viaId);
+    }
+    return chain;
+  }
+
   void select(String id) {
-    if (_selectedId == id) return;
+    if (_selectedId == id || byId(id) == null) return;
     _selectedId = id;
     _save();
     notifyListeners();
     // Подключены — переключаемся на новый сервер.
-    if (_status == ConnectionStatus.on) connect();
+    if (_status != ConnectionStatus.off) connect();
   }
 
   /// Добавляет новый или обновляет существующий (по id).
   Proxy upsert(Proxy p) {
+    if (p.error != null || !canRouteVia(p, p.viaId)) {
+      throw ArgumentError(p.error ?? 'Недопустимая цепочка прокси');
+    }
     final i = _proxies.indexWhere((e) => e.id == p.id);
     late Proxy saved;
     if (p.id.isEmpty || i < 0) {
@@ -85,6 +136,7 @@ class AppState extends ChangeNotifier {
         name: p.name,
         username: p.username,
         password: p.password,
+        viaId: p.viaId,
       );
       _proxies.add(saved);
       _selectedId ??= saved.id;
@@ -96,15 +148,27 @@ class AppState extends ChangeNotifier {
     _save();
     notifyListeners();
     checkOne(saved);
+    if (i >= 0 && selected != null && chainFor(selected!).contains(saved)) {
+      _restartIfOn();
+    }
     return saved;
   }
 
   void remove(String id) {
+    if (selected != null &&
+        chainFor(selected!).any((e) => e.id == id) &&
+        _status != ConnectionStatus.off) {
+      disconnect();
+    }
     _proxies.removeWhere((p) => p.id == id);
+    // Кто ходил через удалённый — теперь напрямую.
+    _proxies = [
+      for (final p in _proxies)
+        p.viaId == id ? p.copyWith(viaId: () => null) : p,
+    ];
     _pings.remove(id);
     if (_selectedId == id) {
       _selectedId = _proxies.isEmpty ? null : _proxies.first.id;
-      if (_status != ConnectionStatus.off) disconnect();
     }
     _save();
     notifyListeners();
@@ -128,15 +192,22 @@ class AppState extends ChangeNotifier {
     return added;
   }
 
-  String exportAll() => _proxies.map((p) => p.toUri()).join('\n');
-
   Future<void> checkOne(Proxy p) async {
     _pings[p.id] = const PingPending();
     notifyListeners();
-    final r = await pingProxy(p);
-    if (!_proxies.any((e) => e.id == p.id)) return;
+    final r = await measure(p);
+    if (_disposed || !identical(byId(p.id), p)) return;
     _pings[p.id] = r;
     notifyListeners();
+  }
+
+  /// Пинг: напрямую — время TCP-соединения; через цепочку — время,
+  /// за которое удалось дойти до сервера через все прыжки.
+  Future<PingResult> measure(Proxy p) async {
+    if (p.viaId == null || byId(p.viaId) == null) return pingProxy(p);
+    final sw = Stopwatch()..start();
+    final err = await LocalBridge.probe(chainFor(p));
+    return err == null ? PingOk(sw.elapsedMilliseconds) : const PingFailed();
   }
 
   Future<void> checkAll() async {
@@ -149,24 +220,75 @@ class AppState extends ChangeNotifier {
       Future<void>.delayed(const Duration(milliseconds: 700)),
     ]);
     _checkingAll = false;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   // ---------- Подключение ----------
-  //
-  // Windows: локальный мост + системный прокси — трафик идёт по-настоящему.
-  // Android: туннель (VpnService + tun2socks) — следующий этап; пока
-  // «Подключить» только проверяет сервер (пинг, тип, логин/пароль).
 
   ConnectionStatus _status = ConnectionStatus.off;
   ConnectionStatus get status => _status;
-
   String? _lastError;
   String? get lastError => _lastError;
 
   int _connectSeq = 0;
+  bool _disposed = false;
+  bool _busy = false;
+  Future<void> _operations = Future.value();
+  Future<bool> _saved = Future.value(true);
+  Future<bool> flush() => _saved;
+  Timer? _retry;
+  Completer<String?>? _pendingProbe;
 
-  Future<void> connect() async {
+  void _externalStatus(ConnectionStatus status, String? error) {
+    if (_disposed || _busy) return;
+    _status = status;
+    _lastError = error;
+    if (Platform.isWindows && status == ConnectionStatus.off && error != null) {
+      // Release the previous listener, routes and WinINET settings even when
+      // the user has disabled automatic recovery.
+      _retry?.cancel();
+      final seq = ++_connectSeq;
+      _busy = true;
+      _queue(seq, () async {
+        await _backend.stop();
+        if (!_disposed && seq == _connectSeq && reconnect) {
+          _retry = Timer(
+            const Duration(seconds: 5),
+            () => connect(retrying: true),
+          );
+        }
+      });
+    }
+    notifyListeners();
+  }
+
+  // Native start/stop must never overlap. Slow probes are cancellable by
+  // generation, so a late reply cannot undo a disconnect or server change.
+  Future<void> _queue(int seq, Future<void> Function() action) {
+    return _operations = _operations.then((_) async {
+      if (seq != _connectSeq) return;
+      try {
+        await action();
+      } catch (e) {
+        if (seq != _connectSeq) return;
+        _status = ConnectionStatus.off;
+        _lastError = 'Ошибка подключения: $e';
+        try {
+          await _backend.stop();
+        } catch (_) {
+          _lastError = 'Проверьте системные настройки прокси: $e';
+        }
+      } finally {
+        if (seq == _connectSeq) {
+          _busy = false;
+          if (!_disposed) notifyListeners();
+        }
+      }
+    });
+  }
+
+  Future<void> connect({bool retrying = false}) async {
+    _retry?.cancel();
     final p = selected;
     if (p == null) {
       _lastError = 'Сначала добавьте прокси';
@@ -174,61 +296,105 @@ class AppState extends ChangeNotifier {
       return;
     }
     final seq = ++_connectSeq;
+    _busy = true;
     _status = ConnectionStatus.connecting;
     _lastError = null;
     notifyListeners();
 
-    final results = await Future.wait([
-      pingProxy(p),
-      // Чтобы анимация подключения успела «прожиться».
-      Future<PingResult>.delayed(
-        const Duration(milliseconds: 900),
-        () => const PingPending(),
-      ),
-    ]);
-    if (seq != _connectSeq) return; // отменили или переподключились
-    final r = results.first;
-    _pings[p.id] = r;
-    if (r is! PingOk) {
-      _fail('${p.title} не отвечает');
-      return;
-    }
-    final err = await _backend.start(p);
-    if (seq != _connectSeq) return;
-    if (err != null) {
-      _fail(err);
-      return;
-    }
-    _status = ConnectionStatus.on;
-    notifyListeners();
+    _pendingProbe?.complete(null);
+    _pendingProbe = null;
+    final options = BackendOptions(
+      mode: connectMode,
+      localPort: localPort,
+      lan: lanAccess,
+      appsMode: appsMode,
+      apps: pickedApps,
+      reconnect: reconnect,
+    );
+    final chain = chainFor(p);
+    await _queue(seq, () async {
+      String? error;
+      final perApp = !Platform.isWindows || options.mode == ConnectMode.tun;
+      if (options.appsMode == AppsMode.only && options.apps.isEmpty && perApp) {
+        error = 'Выберите хотя бы одно приложение';
+      } else if (!canRouteVia(p, p.viaId) ||
+          chain.any((e) => e.error != null)) {
+        error = 'Проверьте адреса и цепочку прокси';
+      } else if (!await _saved) {
+        error = 'Настройки не сохранились. Проверьте свободное место.';
+      }
+      if (seq != _connectSeq) return;
+      error ??= await _backend.prepare(options);
+      if (seq != _connectSeq) return;
+      if (error == null) {
+        final timer = Stopwatch()..start();
+        final cancel = _pendingProbe = Completer<String?>();
+        error = await Future.any([_backend.probe(chain), cancel.future]);
+        if (seq != _connectSeq) return;
+        _pendingProbe = null;
+        _pings[p.id] = error == null
+            ? PingOk(timer.elapsedMilliseconds.clamp(1, 99999))
+            : const PingFailed();
+      }
+      error ??= await _backend.start(chain, options);
+      if (seq != _connectSeq) return;
+      if (error != null) {
+        await _backend.stop();
+        if (seq != _connectSeq) return;
+        _lastError = error;
+        _status = ConnectionStatus.off;
+        if (retrying && reconnect && seq == _connectSeq) {
+          _retry = Timer(
+            const Duration(seconds: 10),
+            () => connect(retrying: true),
+          );
+        }
+      } else {
+        _status = ConnectionStatus.on;
+      }
+    });
   }
 
-  void _fail(String message) {
-    _status = ConnectionStatus.off;
-    _lastError = message;
-    notifyListeners();
-    unawaited(_backend.stop());
-  }
-
-  Future<void> disconnect() async {
-    _connectSeq++;
+  Future<void> disconnect() {
+    _retry?.cancel();
+    final seq = ++_connectSeq;
+    _busy = true;
     _status = ConnectionStatus.off;
     _lastError = null;
     notifyListeners();
-    await _backend.stop();
+    _pendingProbe?.complete(null);
+    _pendingProbe = null;
+    _backend.cancelPending();
+    return _queue(seq, _backend.stop);
   }
 
   void toggleConnection() =>
       _status == ConnectionStatus.off ? connect() : disconnect();
+
+  void _restartIfOn() {
+    if (_status != ConnectionStatus.off) connect();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    ++_connectSeq;
+    _retry?.cancel();
+    _pendingProbe?.complete(null);
+    _backend.dispose();
+    super.dispose();
+  }
 
   // ---------- Приложения ----------
 
   AppsMode _appsMode = AppsMode.all;
   AppsMode get appsMode => _appsMode;
   set appsMode(AppsMode m) {
+    if (m == _appsMode) return;
     _appsMode = m;
     _save();
     notifyListeners();
+    if (!Platform.isWindows || connectMode == ConnectMode.tun) _restartIfOn();
   }
 
   Set<String> _pickedApps = {};
@@ -238,6 +404,10 @@ class AppState extends ChangeNotifier {
     _pickedApps.contains(pkg) ? _pickedApps.remove(pkg) : _pickedApps.add(pkg);
     _save();
     notifyListeners();
+    if (appsMode != AppsMode.all &&
+        (!Platform.isWindows || connectMode == ConnectMode.tun)) {
+      _restartIfOn();
+    }
   }
 
   // ---------- Настройки ----------
@@ -248,11 +418,96 @@ class AppState extends ChangeNotifier {
 
   bool _reconnect = true;
   bool get reconnect => _reconnect;
-  set reconnect(bool v) => _set(() => _reconnect = v);
+  set reconnect(bool v) {
+    if (_reconnect == v) return;
+    _set(() => _reconnect = v);
+    if (!v) _retry?.cancel();
+    _updatePreferences();
+  }
 
   bool _speedInNotification = true;
   bool get speedInNotification => _speedInNotification;
-  set speedInNotification(bool v) => _set(() => _speedInNotification = v);
+  set speedInNotification(bool v) {
+    if (_speedInNotification == v) return;
+    _set(() => _speedInNotification = v);
+    _updatePreferences();
+  }
+
+  // Neither setting changes the route. Let a pending start finish, and skip
+  // an obsolete update if the user has already switched or disconnected.
+  int _preferenceRevision = 0;
+  void _updatePreferences() {
+    if (_status == ConnectionStatus.off) return;
+    final revision = ++_preferenceRevision;
+    final session = _connectSeq;
+    final saved = _saved;
+    unawaited(
+      _operations.then((_) async {
+        if (!await saved ||
+            _disposed ||
+            revision != _preferenceRevision ||
+            session != _connectSeq ||
+            _status == ConnectionStatus.off) {
+          return;
+        }
+        try {
+          await _backend.updatePreferences(
+            reconnect: reconnect,
+            showSpeed: speedInNotification,
+          );
+        } catch (_) {
+          if (!_disposed &&
+              session == _connectSeq &&
+              revision == _preferenceRevision) {
+            _lastError = 'Настройки применятся при следующем подключении.';
+            notifyListeners();
+          }
+        }
+      }),
+    );
+  }
+
+  // ----- Компьютер -----
+
+  ConnectMode _connectMode = ConnectMode.system;
+  ConnectMode get connectMode => _connectMode;
+  set connectMode(ConnectMode m) {
+    if (m == _connectMode) return;
+    _set(() => _connectMode = m);
+    _restartIfOn();
+  }
+
+  bool _startWithSystem = false;
+  bool get startWithSystem => _startWithSystem;
+  set startWithSystem(bool v) => _set(() => _startWithSystem = v);
+
+  bool _closeToTray = true;
+  bool get closeToTray => _closeToTray;
+  set closeToTray(bool v) => _set(() => _closeToTray = v);
+
+  bool _lanAccess = false;
+  bool get lanAccess => _lanAccess;
+  set lanAccess(bool v) {
+    _set(() => _lanAccess = v);
+    _restartIfOn();
+  }
+
+  /// Порт моста (SOCKS5 + HTTP). 0 — любой свободный.
+  int _localPort = 7890;
+  int get localPort => _localPort;
+  set localPort(int v) {
+    if (v == _localPort) return;
+    _set(() => _localPort = v);
+    _restartIfOn();
+  }
+
+  /// Программы, добавленные вручную через «Выбрать .exe» (полные пути).
+  List<String> _customExes = [];
+  List<String> get customExes => List.unmodifiable(_customExes);
+  void addCustomExe(String path) {
+    if (_customExes.any((e) => e.toLowerCase() == path.toLowerCase())) return;
+    _set(() => _customExes = [..._customExes, path]);
+  }
 
   /// Пока по умолчанию светлая: тёмная тема ещё не вычитана по макетам.
   ThemeMode _themeMode = ThemeMode.light;
@@ -267,17 +522,16 @@ class AppState extends ChangeNotifier {
 
   // ---------- Сохранение ----------
 
-  static const _key = 'hopper.state.v1';
-
-  void _restore() {
-    final raw = _prefs.getString(_key);
-    if (raw == null) return;
+  Future<void> _restore() async {
     try {
+      final raw = await _profiles.read();
+      if (raw == null) return;
       final j = jsonDecode(raw) as Map<String, Object?>;
       _proxies = (j['proxies'] as List? ?? const [])
           .map((e) => Proxy.fromJson((e as Map).cast<String, Object?>()))
           .toList();
       _selectedId = j['selected'] as String?;
+      _selectedId = selected?.id;
       _appsMode = AppsMode.values.asNameMap()[j['appsMode']] ?? AppsMode.all;
       _pickedApps = (j['pickedApps'] as List? ?? const [])
           .cast<String>()
@@ -286,27 +540,57 @@ class AppState extends ChangeNotifier {
       _reconnect = j['reconnect'] as bool? ?? true;
       _speedInNotification = j['speed'] as bool? ?? true;
       _themeMode = ThemeMode.values.asNameMap()[j['theme']] ?? ThemeMode.light;
-    } catch (e) {
-      debugPrint('Hopper: не удалось прочитать настройки: $e');
+      _connectMode =
+          ConnectMode.values.asNameMap()[j['connectMode']] ??
+          ConnectMode.system;
+      _startWithSystem = j['startWithSystem'] as bool? ?? false;
+      _closeToTray = j['closeToTray'] as bool? ?? true;
+      _lanAccess = j['lan'] as bool? ?? false;
+      _localPort = j['localPort'] as int? ?? 7890;
+      _customExes = (j['customExes'] as List? ?? const []).cast<String>();
+      if (!_profiles.protected && _proxies.any((p) => p.hasAuth)) {
+        _save();
+        await flush();
+      }
+    } catch (_) {
+      // Do not replace an unreadable snapshot with an empty one on startup.
+      _storageLocked = true;
+      _saved = Future.value(false);
+      _lastError = 'Не удалось открыть сохранённые профили. Проверьте доступ к хранилищу.';
     }
   }
 
   void _save() {
-    unawaited(
-      _prefs.setString(
-        _key,
-        jsonEncode({
-          'proxies': _proxies.map((p) => p.toJson()).toList(),
-          'selected': _selectedId,
-          'appsMode': _appsMode.name,
-          'pickedApps': _pickedApps.toList(),
-          'autostart': _autostart,
-          'reconnect': _reconnect,
-          'speed': _speedInNotification,
-          'theme': _themeMode.name,
-        }),
-      ),
-    );
+    if (_storageLocked) return;
+    final sensitive = _proxies.any((p) => p.hasAuth);
+    final data = jsonEncode({
+      'proxies': _proxies.map((p) => p.toJson()).toList(),
+      'selected': _selectedId,
+      'appsMode': _appsMode.name,
+      'pickedApps': _pickedApps.toList(),
+      'autostart': _autostart,
+      'reconnect': _reconnect,
+      'speed': _speedInNotification,
+      'theme': _themeMode.name,
+      'connectMode': _connectMode.name,
+      'startWithSystem': _startWithSystem,
+      'closeToTray': _closeToTray,
+      'lan': _lanAccess,
+      'localPort': _localPort,
+      'customExes': _customExes,
+    });
+    // Serialise writes: a slow OS key operation must not undo a newer edit.
+    _saved = _saved
+        .then((_) => _profiles.save(data, sensitive: sensitive))
+        .catchError((Object _) => false);
+    final current = _saved;
+    current.then((ok) {
+      if (!ok && !_disposed && identical(_saved, current)) {
+        _lastError =
+            'Не удалось сохранить настройки. Проверьте доступ к хранилищу.';
+        notifyListeners();
+      }
+    });
   }
 }
 

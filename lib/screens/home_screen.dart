@@ -131,7 +131,7 @@ class HomeScreen extends StatelessWidget {
                                 AppsMode.except => 'Кроме выбранных',
                               },
                               subtitle: switch (s.appsMode) {
-                                AppsMode.all => 'Весь трафик идёт через прокси',
+                                AppsMode.all => 'Все приложения через VPN',
                                 AppsMode.only =>
                                   '${appsCount(s.pickedApps.length)} через прокси',
                                 AppsMode.except =>

@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../widgets/icons.dart';
-
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import '../widgets/icons.dart';
 import '../widgets/nav_bar.dart';
 import 'apps_screen.dart';
 import 'home_screen.dart';
@@ -47,7 +46,6 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    // На Windows раздельной маршрутизации нет — вкладку «Приложения» прячем.
     final perApp = AppScope.of(context).perAppRouting;
     final items = perApp ? _items : _items.sublist(0, 2);
     final curved = CurvedAnimation(parent: _fade, curve: Motion.emphasized);
@@ -72,7 +70,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                 children: [
                   HomeScreen(onOpenTab: _go),
                   ProxiesScreen(active: _index == 1),
-                  if (perApp) const AppsScreen(),
+                  if (perApp) AppsScreen(active: _index == 2),
                 ],
               ),
             ),

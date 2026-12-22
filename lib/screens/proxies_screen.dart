@@ -43,7 +43,13 @@ class _ProxiesScreenState extends State<ProxiesScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && widget.active) _readClipboard();
+    if (state != AppLifecycleState.resumed || !widget.active) return;
+    // The editor above this tab has its own explicit paste button.
+    if (ModalRoute.isCurrentOf(context) == false) {
+      if (_clip != null) setState(() => _clip = null);
+      return;
+    }
+    _readClipboard();
   }
 
   @override
@@ -54,23 +60,36 @@ class _ProxiesScreenState extends State<ProxiesScreen>
   }
 
   Future<void> _readClipboard() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    if (!mounted) return;
-    final p = data?.text == null ? null : Proxy.tryParse(data!.text!);
-    final s = AppScope.read(context);
-    final known =
-        p != null &&
-        s.proxies.any(
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } on PlatformException {
+      // Clipboard access can be denied by the system.
+    }
+    if (!mounted ||
+        !widget.active ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    setState(() => _clip = text == null ? null : Proxy.tryParse(text));
+  }
+
+  Proxy? _suggestion(AppState state) {
+    final p = _clip;
+    if (p == null ||
+        state.proxies.any(
           (e) =>
               e.type == p.type &&
               e.address == p.address &&
               e.username == p.username,
-        );
-    setState(() => _clip = known ? null : p);
+        )) {
+      return null;
+    }
+    return p;
   }
 
   void _addFromClip() {
-    final p = _clip;
+    final p = _suggestion(AppScope.read(context));
     if (p == null) return;
     AppScope.read(context).upsert(p);
     setState(() => _clip = null);
@@ -100,6 +119,7 @@ class _ProxiesScreenState extends State<ProxiesScreen>
     final s = AppScope.of(context);
     final c = context.hopper;
     final selected = s.selected;
+    final suggestion = _suggestion(s);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -148,13 +168,13 @@ class _ProxiesScreenState extends State<ProxiesScreen>
                 alignment: Alignment.topCenter,
                 child: AnimatedSwitcher(
                   duration: Motion.medium,
-                  child: _clip == null
+                  child: suggestion == null
                       ? const SizedBox(width: double.infinity)
                       : Padding(
-                          key: ValueKey(_clip!.toUri()),
+                          key: ObjectKey(suggestion),
                           padding: const EdgeInsets.only(bottom: 12),
                           child: _ClipBanner(
-                            proxy: _clip!,
+                            proxy: suggestion,
                             onAdd: _addFromClip,
                           ),
                         ),

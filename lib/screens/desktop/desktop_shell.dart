@@ -1,0 +1,498 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../services/desktop_window.dart';
+import '../../state/app_state.dart';
+import '../../theme/hopper_theme.dart';
+import '../../widgets/common.dart';
+import '../../widgets/icons.dart';
+import '../home_screen.dart';
+import 'desktop_apps.dart';
+import 'desktop_proxies.dart';
+import 'desktop_settings.dart';
+
+class DesktopShell extends StatefulWidget {
+  const DesktopShell({super.key});
+  @override
+  State<DesktopShell> createState() => _DesktopShellState();
+}
+
+class _DesktopShellState extends State<DesktopShell> {
+  static const tabs = [
+    ('Главная', HopperIcons.house, HopperIcons.houseFill),
+    ('Прокси', HopperIcons.hardDrives, HopperIcons.hardDrivesFill),
+    ('Приложения', HopperIcons.squaresFour, HopperIcons.squaresFourFill),
+    ('Настройки', HopperIcons.gear, HopperIcons.gearFill),
+  ];
+  static const numbers = [
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+  ];
+  int index = 0;
+  int newProxy = 0;
+  final _navigation = FocusNode();
+
+  @override
+  void dispose() {
+    _navigation.dispose();
+    super.dispose();
+  }
+
+  void go(int i, {bool add = false}) {
+    _navigation.requestFocus();
+    setState(() {
+      if (add) ++newProxy;
+      index = i;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final c = context.hopper;
+    final palette = Theme.of(context).colorScheme;
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
+    final p = s.selected;
+    final ping = p == null ? '' : DesktopWindow.pingLabel(s.pingOf(p.id));
+    final title = switch (s.status) {
+      ConnectionStatus.off => 'Отключено',
+      ConnectionStatus.on => 'Подключено',
+      ConnectionStatus.connecting => 'Подключаемся…',
+    };
+    final subtitle = p == null
+        ? 'Нет прокси'
+        : [p.title, if (ping.isNotEmpty) ping].join(' · ');
+    Widget caption(String hint, IconData icon, String action) => Tooltip(
+      message: hint,
+      child: InkWell(
+        hoverColor: action == 'close'
+            ? c.warnText.withValues(alpha: .18)
+            : c.chip,
+        onTap: () => DesktopWindow.command(action),
+        child: SizedBox(
+          width: 46,
+          height: 38,
+          child: Icon(icon, size: 16, color: c.muted),
+        ),
+      ),
+    );
+    return CallbackShortcuts(
+      bindings: {
+        for (var i = 0; i < tabs.length; i++)
+          SingleActivator(numbers[i], control: true): () => go(i),
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
+            go(1, add: true),
+      },
+      child: Scaffold(
+        body: Focus(
+          focusNode: _navigation,
+          autofocus: true,
+          child: Column(
+            children: [
+              Material(
+                color: c.card,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanStart: (_) => DesktopWindow.command('drag'),
+                        onDoubleTap: () => DesktopWindow.command('maximize'),
+                        child: Container(
+                          height: 38,
+                          padding: const EdgeInsets.only(left: 18),
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Hopper',
+                            style: TextStyle(
+                              color: c.muted,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    caption('Свернуть', HopperIcons.minus, 'minimize'),
+                    caption(
+                      'Развернуть или восстановить',
+                      HopperIcons.square,
+                      'maximize',
+                    ),
+                    caption('Закрыть', HopperIcons.x, 'close'),
+                  ],
+                ),
+              ),
+              Container(height: 1, color: c.line),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      width: wide ? 220 : 178,
+                      color: c.card,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 16,
+                        horizontal: 13,
+                      ),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < tabs.length; i++) ...[
+                            Semantics(
+                              selected: index == i,
+                              button: true,
+                              child: Pressable(
+                                onTap: () => go(i),
+                                scale: .985,
+                                child: AnimatedContainer(
+                                  duration: Motion.medium,
+                                  curve: Motion.curve,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    color: i == index
+                                        ? palette.primary
+                                        : Colors.transparent,
+                                  ),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: wide ? 16 : 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        i == index ? tabs[i].$3 : tabs[i].$2,
+                                        size: 18,
+                                        color: i == index
+                                            ? palette.onPrimary
+                                            : c.muted,
+                                      ),
+                                      SizedBox(width: wide ? 12 : 8),
+                                      Expanded(
+                                        child: Text(
+                                          tabs[i].$1,
+                                          overflow: TextOverflow.ellipsis,
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontSize: wide ? 15 : 14,
+                                            fontWeight: i == index
+                                                ? FontWeight.w800
+                                                : FontWeight.w700,
+                                            color: i == index
+                                                ? palette.onPrimary
+                                                : c.muted,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                          ],
+                          const Spacer(),
+                          Pressable(
+                            onTap: () => go(0),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: c.chip,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              padding: EdgeInsets.symmetric(
+                                horizontal: wide ? 14 : 10,
+                                vertical: 12,
+                              ),
+                              child: Row(
+                                children: [
+                                  AnimatedContainer(
+                                    duration: Motion.medium,
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: s.status == ConnectionStatus.on
+                                          ? const Color(0xff80a578)
+                                          : s.lastError == null
+                                          ? c.muted
+                                          : c.warnText,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        Text(
+                                          s.lastError ?? subtitle,
+                                          maxLines: s.lastError == null ? 1 : 4,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: s.lastError == null
+                                                ? c.muted
+                                                : c.warnText,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(width: 1, color: c.line),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: wide ? 28 : 18,
+                          vertical: 24,
+                        ),
+                        child: IndexedStack(
+                          index: index,
+                          sizing: StackFit.expand,
+                          children: [
+                            for (final (i, child) in <Widget>[
+                              _Dashboard(
+                                title: title,
+                                subtitle: subtitle,
+                                go: go,
+                              ),
+                              DesktopProxies(
+                                active: index == 1,
+                                createRequest: newProxy,
+                              ),
+                              DesktopApps(active: index == 2),
+                              const DesktopSettings(),
+                            ].indexed)
+                              TickerMode(
+                                enabled: index == i,
+                                child: AnimatedSlide(
+                                  duration: Motion.medium,
+                                  curve: Motion.curve,
+                                  offset: index == i
+                                      ? Offset.zero
+                                      : const Offset(0, .02),
+                                  child: AnimatedOpacity(
+                                    duration: Motion.medium,
+                                    opacity: index == i ? 1 : 0,
+                                    child: child,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Dashboard extends StatelessWidget {
+  const _Dashboard({
+    required this.title,
+    required this.subtitle,
+    required this.go,
+  });
+  final String title, subtitle;
+  final void Function(int, {bool add}) go;
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final p = s.selected;
+    final c = context.hopper;
+    final system = s.connectMode == ConnectMode.system;
+    Widget row(IconData icon, String name, String value, int page) => Pressable(
+      onTap: () => go(page),
+      scale: .985,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: c.chip,
+              child: Icon(
+                icon,
+                color: Theme.of(context).colorScheme.onSurface,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: c.muted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(HopperIcons.caretRight, color: c.muted, size: 18),
+          ],
+        ),
+      ),
+    );
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 920),
+        child: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Transform.scale(
+                        scale: 1.1,
+                        child: PowerButton(
+                          status: s.status,
+                          onTap: () {
+                            if (p == null) {
+                              go(1, add: true);
+                            } else {
+                              s.toggleConnection();
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 30),
+                      AnimatedSwitcher(
+                        duration: Motion.medium,
+                        child: Text(
+                          title,
+                          key: ValueKey(title),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        s.lastError ??
+                            (s.status == ConnectionStatus.off
+                                ? 'Нажмите, чтобы подключиться'
+                                : subtitle),
+                        textAlign: TextAlign.center,
+                        maxLines: 5,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: s.lastError == null ? c.muted : c.warnText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 380),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        GroupCard(
+                          children: [
+                            row(
+                              HopperIcons.hardDrives,
+                              'Прокси',
+                              p == null
+                                  ? 'Добавить прокси'
+                                  : '${p.title} · ${p.type.label}',
+                              1,
+                            ),
+                            row(
+                              HopperIcons.squaresFour,
+                              'Приложения',
+                              system
+                                  ? 'По настройкам системы'
+                                  : switch (s.appsMode) {
+                                      AppsMode.all => 'Все через прокси',
+                                      AppsMode.only =>
+                                        'Только выбранные · ${s.pickedApps.length}',
+                                      AppsMode.except =>
+                                        'Кроме выбранных · ${s.pickedApps.length}',
+                                    },
+                              2,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        const SectionLabel('Режим'),
+                        const SizedBox(height: 10),
+                        Segmented<ConnectMode>(
+                          values: ConnectMode.values,
+                          labelOf: (m) => m.label,
+                          selected: s.connectMode,
+                          onChanged: (m) => s.connectMode = m,
+                          dense: true,
+                        ),
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            system
+                                ? 'Браузеры и программы, использующие системный прокси. Без прав администратора.'
+                                : 'Трафик через виртуальный адаптер. Запустите Hopper от имени администратора.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.45,
+                              color: c.muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -111,4 +111,51 @@ abstract final class HopperIcons {
     fontFamily: 'PhosphorFill',
     fontPackage: 'phosphor_flutter',
   );
+
+  // Десктоп.
+  static const minus = IconData(
+    0xe32a,
+    fontFamily: 'PhosphorBold',
+    fontPackage: 'phosphor_flutter',
+  );
+  static const square = IconData(
+    0xe45e,
+    fontFamily: 'PhosphorBold',
+    fontPackage: 'phosphor_flutter',
+  );
+  static const gear = IconData(
+    0xe270,
+    fontFamily: 'PhosphorBold',
+    fontPackage: 'phosphor_flutter',
+  );
+  static const info = IconData(
+    0xe2ce,
+    fontFamily: 'PhosphorBold',
+    fontPackage: 'phosphor_flutter',
+  );
+  static const appWindow = IconData(
+    0xe5da,
+    fontFamily: 'PhosphorBold',
+    fontPackage: 'phosphor_flutter',
+  );
+  static const signOut = IconData(
+    0xe42a,
+    fontFamily: 'PhosphorBold',
+    fontPackage: 'phosphor_flutter',
+  );
+  static const copy = IconData(
+    0xe1ca,
+    fontFamily: 'PhosphorBold',
+    fontPackage: 'phosphor_flutter',
+  );
+  static const pencilSimple = IconData(
+    0xe3b4,
+    fontFamily: 'PhosphorBold',
+    fontPackage: 'phosphor_flutter',
+  );
+  static const gearFill = IconData(
+    0xe270,
+    fontFamily: 'PhosphorFill',
+    fontPackage: 'phosphor_flutter',
+  );
 }

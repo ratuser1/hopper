@@ -1,0 +1,266 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hopper/models/proxy.dart';
+import 'package:hopper/services/connection_backend.dart';
+import 'package:hopper/services/profile_store.dart';
+import 'package:hopper/state/app_state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class FakeBackend extends ConnectionBackend {
+  final calls = <String>[];
+  final preferences = <(bool, bool)>[];
+  final probed = Completer<void>();
+  final started = Completer<void>();
+  Completer<String?>? slowProbe, slowStart;
+  BackendOptions? options;
+  String? error;
+
+  @override
+  bool get routesTraffic => true;
+  @override
+  bool get perAppRouting => true;
+  @override
+  Future<void> recover() async {}
+  @override
+  Future<String?> probe(List<Proxy> chain) async {
+    if (!probed.isCompleted) probed.complete();
+    final pending = slowProbe;
+    slowProbe = null;
+    if (pending != null) return pending.future;
+    return error;
+  }
+
+  @override
+  Future<String?> start(List<Proxy> chain, BackendOptions options) async {
+    this.options = options;
+    calls.add(chain.map((e) => e.id).join('>'));
+    if (!started.isCompleted) started.complete();
+    return slowStart?.future;
+  }
+
+  @override
+  Future<void> stop() async {
+    calls.add('stop');
+  }
+
+  @override
+  Future<void> updatePreferences({
+    required bool reconnect,
+    required bool showSpeed,
+  }) async {
+    preferences.add((reconnect, showSpeed));
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const a = Proxy(
+    id: 'a',
+    host: '127.0.0.1',
+    port: 1080,
+    type: ProxyType.socks5,
+  );
+  const b = Proxy(
+    id: 'b',
+    host: '127.0.0.1',
+    port: 8080,
+    type: ProxyType.http,
+    viaId: 'a',
+  );
+  late AppState state;
+  late FakeBackend backend;
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({
+      'hopper.state.v1': jsonEncode({
+        'proxies': [a.toJson(), b.toJson()],
+        'selected': 'a',
+        'connectMode': 'tun',
+      }),
+    });
+    backend = FakeBackend();
+    state = await AppState.load(backend: backend);
+  });
+  tearDown(() => state.dispose());
+
+  test(
+    'preferences keep the active session and coalesce rapid edits',
+    () async {
+      await state.connect();
+      state.reconnect = false;
+      state.speedInNotification = false;
+      await state.flush();
+      await Future<void>.delayed(Duration.zero);
+      expect(backend.preferences, [(false, false)]);
+      state.reconnect = true;
+      await state.flush();
+      await Future<void>.delayed(Duration.zero);
+      expect(backend.preferences.last, (true, false));
+      expect(backend.calls, ['a']);
+      expect(state.status, ConnectionStatus.on);
+    },
+  );
+
+  test(
+    'pending preference change cannot reopen a disconnected tunnel',
+    () async {
+      await state.connect();
+      state.speedInNotification = false;
+      await state.disconnect();
+      await state.flush();
+      expect(backend.preferences, isEmpty);
+      expect(backend.calls, ['a', 'stop']);
+    },
+  );
+
+  test(
+    'a setting changed while starting is applied to the new session',
+    () async {
+      final slow = backend.slowStart = Completer();
+      final pending = state.connect();
+      await backend.started.future;
+      state.reconnect = false;
+      await state.flush();
+      expect(backend.preferences, isEmpty);
+      slow.complete(null);
+      await pending;
+      await Future<void>.delayed(Duration.zero);
+      expect(backend.calls, ['a']);
+      expect(backend.preferences, [(false, true)]);
+    },
+  );
+
+  test('cancel while probing does not wait for a slow handshake', () async {
+    final slow = backend.slowProbe = Completer();
+    final first = state.connect();
+    await backend.probed.future;
+    await state.disconnect().timeout(const Duration(seconds: 1));
+    slow.complete(null);
+    await first;
+    expect(state.status, ConnectionStatus.off);
+    expect(backend.calls, ['stop']);
+  });
+
+  test('cancel during native startup always tears the tunnel down', () async {
+    final slow = backend.slowStart = Completer();
+    final start = state.connect();
+    await backend.started.future;
+    final stop = state.disconnect();
+    slow.complete(null);
+    await Future.wait([start, stop]);
+    expect(state.status, ConnectionStatus.off);
+    expect(backend.calls, ['a', 'stop']);
+  });
+
+  test('a late probe does not override the selected chain', () async {
+    final slow = backend.slowProbe = Completer();
+    final start = state.connect();
+    await backend.probed.future;
+    state.select('b');
+    await backend.started.future;
+    slow.complete('late failure');
+    await start;
+    await Future<void>.delayed(Duration.zero);
+    expect(state.status, ConnectionStatus.on);
+    expect(state.lastError, isNull);
+    expect(backend.calls, ['a>b']);
+    state.remove('a');
+    await Future<void>.delayed(Duration.zero);
+    expect(state.status, ConnectionStatus.off);
+    expect(backend.calls.last, 'stop');
+    expect(state.selected?.viaId, isNull);
+  });
+
+  test('only mode never starts for an empty set', () async {
+    state.appsMode = AppsMode.only;
+    await state.connect();
+    expect(state.status, ConnectionStatus.off);
+    expect(backend.started.isCompleted, isFalse);
+    state.toggleApp('test.exe');
+    await state.connect();
+    expect(backend.options?.apps, {'test.exe'});
+    final saved = await AppState.load(backend: FakeBackend());
+    expect(saved.appsMode, AppsMode.only);
+    expect(saved.pickedApps, {'test.exe'});
+    saved.dispose();
+  });
+
+  test('refuse cyclic and dangling routes', () {
+    expect(state.canRouteVia(a, 'b'), isFalse);
+    expect(state.canRouteVia(b, 'a'), isTrue);
+    expect(state.canRouteVia(a, 'missing'), isFalse);
+    expect(
+      () => state.upsert(a.copyWith(viaId: () => 'b')),
+      throwsArgumentError,
+    );
+  });
+
+  test(
+    'migrate old credentials and serialize edits with Windows DPAPI',
+    () async {
+      final original = a.copyWith(
+        username: 'Пользователь',
+        password: 'password-123',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        ProfileStore.key,
+        jsonEncode({
+          'proxies': [original.toJson()],
+        }),
+      );
+      final migrated = await AppState.load(backend: FakeBackend());
+      addTearDown(migrated.dispose);
+      expect(migrated.selected?.password, original.password);
+      expect(
+        prefs.getString(ProfileStore.key),
+        startsWith(ProfileStore.prefix),
+      );
+      expect(
+        prefs.getString(ProfileStore.key),
+        isNot(contains('password-123')),
+      );
+      migrated.localPort = 7011;
+      migrated.localPort = 7012;
+      expect(await migrated.flush(), isTrue);
+      final restored = await AppState.load(backend: FakeBackend());
+      addTearDown(restored.dispose);
+      expect(restored.selected?.toJson(), original.toJson());
+      expect(restored.localPort, 7012);
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test('an unreadable profile is preserved on a settings change', () async {
+    const bad = '${ProfileStore.prefix}missing-contents';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(ProfileStore.key, bad);
+    final locked = await AppState.load(backend: FakeBackend());
+    addTearDown(locked.dispose);
+    expect(locked.lastError, isNotNull);
+    locked.localPort = 7013;
+    expect(await locked.flush(), isFalse);
+    expect(prefs.getString(ProfileStore.key), bad);
+  });
+
+  test('release the listener even if reconnect is disabled', () async {
+    state.reconnect = false;
+    await state.connect();
+    backend.onStatus!(ConnectionStatus.off, 'Нет адаптера');
+    await Future<void>.delayed(Duration.zero);
+    expect(backend.calls, ['a', 'stop']);
+    expect(state.status, ConnectionStatus.off);
+    expect(state.lastError, 'Нет адаптера');
+  }, skip: !Platform.isWindows);
+
+  test('external disconnect and error are reflected in the UI', () async {
+    await state.connect();
+    backend.onStatus!(ConnectionStatus.off, 'Отозвано разрешение');
+    expect(state.status, ConnectionStatus.off);
+    expect(state.lastError, 'Отозвано разрешение');
+    await state.disconnect();
+    expect(state.lastError, isNull);
+  });
+}

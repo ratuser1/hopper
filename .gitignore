@@ -33,6 +33,9 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Private bug reports and screenshots from devices
+/Bugs/
+
 # Symbolication related
 app.*.symbols
 

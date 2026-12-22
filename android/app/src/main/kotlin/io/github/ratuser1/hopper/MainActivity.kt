@@ -2,16 +2,83 @@ package io.github.ratuser1.hopper
 
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.VpnService
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
     private val io = Executors.newSingleThreadExecutor()
+    private val icons = Executors.newFixedThreadPool(2)
+    private var permission: MethodChannel.Result? = null
+    private var vpnChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val vpn = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hopper/vpn")
+        vpnChannel = vpn
+        HopperVpnService.events = vpn
+        vpn.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "status" -> result.success(HopperVpnService.status)
+                "preferences" -> try {
+                    HopperVpnService.updatePreferences(
+                        this,
+                        requireNotNull(call.argument<Boolean>("reconnect")),
+                        requireNotNull(call.argument<Boolean>("speed")),
+                    )
+                    result.success(null)
+                } catch (_: Exception) {
+                    result.error("vpn", "Не удалось обновить параметры VPN", null)
+                }
+                "start" -> try {
+                    val dialog = VpnService.prepare(this)
+                    if (permission != null) {
+                        result.error("busy", "Подтвердите запрос VPN", null)
+                    } else if (dialog == null) {
+                        startTunnel(result)
+                    } else {
+                        permission = result
+                        startActivityForResult(dialog, 701)
+                    }
+                } catch (e: Exception) {
+                    permission = null
+                    result.error("vpn", e.message, null)
+                }
+                "stop" -> {
+                    permission?.error("cancelled", "Подключение отменено", null)
+                    permission = null
+                    HopperVpnService.disconnect(this)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hopper/storage")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "seal" && call.method != "open") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                io.execute {
+                    try {
+                        val input = call.arguments as String
+                        val output = if (call.method == "seal") ProfileStorage.seal(input)
+                            else ProfileStorage.open(input)
+                        runOnUiThread { result.success(output) }
+                    } catch (_: Exception) {
+                        runOnUiThread { result.error("keystore", "Ошибка хранилища Android", null) }
+                    }
+                }
+            }
 
         // Список установленных приложений для экрана «Приложения».
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hopper/apps")
@@ -25,14 +92,43 @@ class MainActivity : FlutterActivity() {
                             runOnUiThread { result.error("apps", e.message, null) }
                         }
                     }
+                    "icon" -> {
+                        val name = call.arguments as String
+                        icons.execute {
+                            val bytes = try {
+                                appIcon(name)
+                            } catch (_: Exception) {
+                                // The app may have been removed since listApps().
+                                null
+                            }
+                            runOnUiThread { if (!isDestroyed) result.success(bytes) }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
     }
 
+    // Draw the Drawable itself so adaptive, vector and bitmap icons all work.
+    private fun appIcon(name: String): ByteArray {
+        val drawable = packageManager.getApplicationIcon(name)
+        val size = (36 * resources.displayMetrics.density).roundToInt().coerceIn(36, 144)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        return try {
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(Canvas(bitmap))
+            ByteArrayOutputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                out.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     private fun listApps(): List<Map<String, Any>> {
         val pm = packageManager
-        return pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        return pm.getInstalledApplications(0)
             .asSequence()
             .filter { it.packageName != packageName }
             // Без доступа в интернет приложению прокси не нужен.
@@ -46,6 +142,7 @@ class MainActivity : FlutterActivity() {
                 mapOf(
                     "name" to pm.getApplicationLabel(it).toString(),
                     "package" to it.packageName,
+                    "iconVersion" to it.sourceDir.hashCode(),
                     // Системные, но с иконкой в лаунчере (Chrome, YouTube…) —
                     // показываем как обычные.
                     "system" to (system && pm.getLaunchIntentForPackage(it.packageName) == null),
@@ -54,7 +151,36 @@ class MainActivity : FlutterActivity() {
             .toList()
     }
 
+    private fun startTunnel(result: MethodChannel.Result) {
+        HopperVpnService.connect(this, result)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED &&
+            !getPreferences(MODE_PRIVATE).getBoolean("notificationAsked", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notificationAsked", true).apply()
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 702)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 701) return
+        val result = permission ?: return
+        permission = null
+        if (resultCode == RESULT_OK) startTunnel(result)
+        else result.error("permission", "Нужно разрешить подключение VPN", null)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (HopperVpnService.events === vpnChannel) HopperVpnService.events = null
+        vpnChannel?.setMethodCallHandler(null)
+        vpnChannel = null
+        permission = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onDestroy() {
+        icons.shutdownNow()
         io.shutdown()
         super.onDestroy()
     }

@@ -4,7 +4,6 @@
 // Шрифт Nunito вшит в assets/google_fonts/ — интернет для него не нужен.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Палитра. light — из макетов, dark — тёплая тёмная версия тех же цветов.
 @immutable
@@ -166,8 +165,8 @@ extension HopperThemeX on BuildContext {
 }
 
 abstract final class HopperTheme {
-  static ThemeData get light => build(HopperPalette.light);
-  static ThemeData get dark => build(HopperPalette.dark);
+  static final ThemeData light = build(HopperPalette.light);
+  static final ThemeData dark = build(HopperPalette.dark);
 
   static ThemeData build(HopperPalette p) {
     final scheme = ColorScheme(
@@ -195,11 +194,15 @@ abstract final class HopperTheme {
     );
 
     // Nunito, жирные заголовки как в макетах.
-    final base = GoogleFonts.nunitoTextTheme(
-      p.brightness == Brightness.dark
-          ? ThemeData.dark().textTheme
-          : ThemeData.light().textTheme,
-    ).apply(bodyColor: p.text, displayColor: p.text);
+    final base =
+        (p.brightness == Brightness.dark
+                ? ThemeData.dark().textTheme
+                : ThemeData.light().textTheme)
+            .apply(
+              fontFamily: 'Nunito',
+              bodyColor: p.text,
+              displayColor: p.text,
+            );
     final text = base.copyWith(
       // «Прокси», «Приложения» — заголовок экрана
       headlineSmall: base.headlineSmall?.copyWith(
@@ -248,6 +251,7 @@ abstract final class HopperTheme {
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: p.bg,
+      fontFamily: 'Nunito',
       textTheme: text,
       brightness: p.brightness,
       extensions: [HopperColors.from(p)],

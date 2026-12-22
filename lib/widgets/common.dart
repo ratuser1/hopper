@@ -46,29 +46,32 @@ class _PressableState extends State<Pressable> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null || widget.onLongPress != null;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: enabled ? (_) => _set(true) : null,
-      onTapUp: enabled ? (_) => _set(false) : null,
-      onTapCancel: enabled ? () => _set(false) : null,
-      onTap: widget.onTap == null
-          ? null
-          : () {
-              if (widget.haptic) HapticFeedback.selectionClick();
-              widget.onTap!();
-            },
-      onLongPress: widget.onLongPress == null
-          ? null
-          : () {
-              _set(false);
-              HapticFeedback.mediumImpact();
-              widget.onLongPress!();
-            },
-      child: AnimatedScale(
-        scale: _down ? widget.scale : 1,
-        duration: _down ? Motion.fast : Motion.medium,
-        curve: _down ? Curves.easeOut : Motion.spring,
-        child: widget.child,
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: enabled ? (_) => _set(true) : null,
+        onTapUp: enabled ? (_) => _set(false) : null,
+        onTapCancel: enabled ? () => _set(false) : null,
+        onTap: widget.onTap == null
+            ? null
+            : () {
+                if (widget.haptic) HapticFeedback.selectionClick();
+                widget.onTap!();
+              },
+        onLongPress: widget.onLongPress == null
+            ? null
+            : () {
+                _set(false);
+                HapticFeedback.mediumImpact();
+                widget.onLongPress!();
+              },
+        child: AnimatedScale(
+          scale: _down ? widget.scale : 1,
+          duration: _down ? Motion.fast : Motion.medium,
+          curve: _down ? Curves.easeOut : Motion.spring,
+          child: widget.child,
+        ),
       ),
     );
   }
@@ -172,6 +175,7 @@ class Segmented<T> extends StatelessWidget {
     required this.labelOf,
     required this.selected,
     required this.onChanged,
+    this.dense = false,
   });
 
   final List<T> values;
@@ -179,9 +183,12 @@ class Segmented<T> extends StatelessWidget {
   final T selected;
   final ValueChanged<T> onChanged;
 
+  /// Десктоп: высота 36, скругления 16/12.
+  final bool dense;
+
   static const _pad = 4.0;
   static const _gap = 4.0;
-  static const _h = 40.0;
+  double get _h => dense ? 36 : 40;
 
   @override
   Widget build(BuildContext context) {
@@ -192,7 +199,7 @@ class Segmented<T> extends StatelessWidget {
       padding: const EdgeInsets.all(_pad),
       decoration: BoxDecoration(
         color: c.chip,
-        borderRadius: BorderRadius.circular(HopperRadius.segment),
+        borderRadius: BorderRadius.circular(dense ? 16 : HopperRadius.segment),
       ),
       child: LayoutBuilder(
         builder: (context, box) {
@@ -213,7 +220,7 @@ class Segmented<T> extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: scheme.primary,
                       borderRadius: BorderRadius.circular(
-                        HopperRadius.segmentItem,
+                        dense ? 12 : HopperRadius.segmentItem,
                       ),
                     ),
                   ),
@@ -276,11 +283,15 @@ class HopperSwitch extends StatelessWidget {
     required this.value,
     required this.onChanged,
     required this.label,
+    this.compact = false,
   });
 
   final bool value;
   final ValueChanged<bool> onChanged;
   final String label;
+
+  /// Десктоп: дорожка 48×28, кружок 22.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -299,11 +310,11 @@ class HopperSwitch extends StatelessWidget {
             child: AnimatedContainer(
               duration: Motion.medium,
               curve: Motion.curve,
-              width: 52,
-              height: 32,
+              width: compact ? 48 : 52,
+              height: compact ? 28 : 32,
               decoration: BoxDecoration(
                 color: value ? scheme.primary : c.off,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(compact ? 14 : 16),
               ),
               child: Stack(
                 children: [
@@ -314,8 +325,8 @@ class HopperSwitch extends StatelessWidget {
                     left: value ? 23 : 3,
                     child: AnimatedContainer(
                       duration: Motion.medium,
-                      width: 26,
-                      height: 26,
+                      width: compact ? 22 : 26,
+                      height: compact ? 22 : 26,
                       decoration: BoxDecoration(
                         color: value ? scheme.onPrimary : c.muted,
                         shape: BoxShape.circle,
@@ -377,17 +388,23 @@ class HopperField extends StatelessWidget {
     this.keyboardType,
     this.obscure = false,
     this.textInputAction = TextInputAction.next,
+    this.focusNode,
+    this.onSubmitted,
     this.onChanged,
     this.error = false,
     this.inputFormatters,
+    this.fontSize = 16,
   });
 
+  final double fontSize;
   final String label;
   final TextEditingController controller;
   final String? hint;
   final TextInputType? keyboardType;
   final bool obscure;
   final TextInputAction textInputAction;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
   final bool error;
   final List<TextInputFormatter>? inputFormatters;
@@ -424,6 +441,8 @@ class HopperField extends StatelessWidget {
           ),
           TextField(
             controller: controller,
+            focusNode: focusNode,
+            onSubmitted: onSubmitted,
             keyboardType: keyboardType,
             obscureText: obscure,
             textInputAction: textInputAction,
@@ -433,8 +452,8 @@ class HopperField extends StatelessWidget {
             enableSuggestions: !obscure,
             cursorColor: c.accentText,
             style: TextStyle(
-              fontSize: 16,
-              height: 22 / 16,
+              fontSize: fontSize,
+              height: 22 / fontSize,
               fontWeight: FontWeight.w600,
               color: scheme.onSurface,
             ),
@@ -447,7 +466,7 @@ class HopperField extends StatelessWidget {
               focusedBorder: InputBorder.none,
               hintText: hint,
               hintStyle: TextStyle(
-                fontSize: 16,
+                fontSize: fontSize,
                 fontWeight: FontWeight.w600,
                 color: c.muted,
               ),

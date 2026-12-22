@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/desktop/desktop_shell.dart';
 import 'screens/shell.dart';
 import 'state/app_state.dart';
 import 'theme/hopper_theme.dart';
@@ -22,7 +24,7 @@ class _HopperAppState extends State<HopperApp> {
   // Закрываем окно (Windows) — сначала возвращаем системный прокси как был.
   late final _lifecycle = AppLifecycleListener(
     onExitRequested: () async {
-      await state.disconnect();
+      if (Platform.isWindows) await state.disconnect();
       return AppExitResponse.exit;
     },
   );
@@ -73,7 +75,7 @@ class _HopperAppState extends State<HopperApp> {
               child: child!,
             );
           },
-          home: const Shell(),
+          home: Platform.isWindows ? const DesktopShell() : const Shell(),
         ),
       ),
     );

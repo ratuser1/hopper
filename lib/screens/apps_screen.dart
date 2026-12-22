@@ -11,16 +11,18 @@ import '../theme/hopper_theme.dart';
 import '../widgets/common.dart';
 
 class AppsScreen extends StatefulWidget {
-  const AppsScreen({super.key});
+  const AppsScreen({super.key, this.active = true});
+  final bool active;
 
   @override
   State<AppsScreen> createState() => _AppsScreenState();
 }
 
-class _AppsScreenState extends State<AppsScreen> {
+class _AppsScreenState extends State<AppsScreen> with WidgetsBindingObserver {
   List<InstalledApp>? _apps;
   String? _loadError;
   bool _showSystem = false;
+  bool _loading = false;
   final _search = TextEditingController();
 
   /// Только что нажатые: остаются в своей секции ~0.4 с, потом переезжают.
@@ -38,20 +40,42 @@ class _AppsScreenState extends State<AppsScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.active) _load();
+  }
+
+  @override
+  void didUpdateWidget(AppsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (widget.active && state == AppLifecycleState.resumed) _load();
   }
 
   Future<void> _load() async {
+    if (_loading) return;
+    _loading = true;
     try {
       final apps = await InstalledApps.load();
-      if (mounted) setState(() => _apps = apps);
+      if (mounted) {
+        setState(() {
+          _apps = apps;
+          _loadError = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _loadError = '$e');
+    } finally {
+      _loading = false;
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _search.dispose();
     for (final t in _timers.values) {
       t.cancel();
@@ -154,6 +178,7 @@ class _AppsScreenState extends State<AppsScreen> {
   }
 
   Widget _buildList(AppState s, HopperColors c) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -163,6 +188,7 @@ class _AppsScreenState extends State<AppsScreen> {
             children: [
               Expanded(
                 child: Container(
+                  key: const ValueKey('appSearchField'),
                   height: 44,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
@@ -184,7 +210,7 @@ class _AppsScreenState extends State<AppsScreen> {
                           textInputAction: TextInputAction.search,
                           style: TextStyle(
                             fontSize: 15,
-                            color: Theme.of(context).colorScheme.onSurface,
+                            color: scheme.onSurface,
                           ),
                           decoration: InputDecoration(
                             isDense: true,
@@ -212,21 +238,34 @@ class _AppsScreenState extends State<AppsScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: _showSystem
-                        ? Theme.of(context).colorScheme.primary
-                        : c.chip,
+                    color: _showSystem ? scheme.primary : c.chip,
                     borderRadius: BorderRadius.circular(HopperRadius.field),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Системные',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: _showSystem ? scheme.onPrimary : scheme.onSurface,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
         ),
-        Expanded(child: _buildAppList(s, c)),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: ClipRRect(
+              key: const ValueKey('appsViewport'),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(HopperRadius.field),
+              ),
+              child: _buildAppList(s, c),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -249,22 +288,24 @@ class _AppsScreenState extends State<AppsScreen> {
     }
 
     final q = _search.text.trim().toLowerCase();
-    final visible = apps.where(
-      (a) =>
-          (_showSystem || !a.isSystem || s.pickedApps.contains(a.package)) &&
-          (q.isEmpty ||
-              a.name.toLowerCase().contains(q) ||
-              a.package.toLowerCase().contains(q)),
-    );
-
-    // Секция по состоянию «до нажатия», пока строка не переехала.
-    bool inPicked(InstalledApp a) =>
-        s.pickedApps.contains(a.package) ^ _justToggled.contains(a.package);
-    final picked = visible.where(inPicked).toList();
-    final rest = visible.where((a) => !inPicked(a)).toList();
+    final selected = s.pickedApps;
+    final picked = <InstalledApp>[];
+    final rest = <InstalledApp>[];
+    for (final app in apps) {
+      final checked = selected.contains(app.package);
+      if (!_showSystem && app.isSystem && !checked) continue;
+      if (q.isNotEmpty &&
+          !app.name.toLowerCase().contains(q) &&
+          !app.package.toLowerCase().contains(q)) {
+        continue;
+      }
+      // Секция по состоянию «до нажатия», пока строка не переехала.
+      final inPicked = checked ^ _justToggled.contains(app.package);
+      (inPicked ? picked : rest).add(app);
+    }
 
     final items = <Object>[
-      if (picked.isNotEmpty) 'Отмечены · ${s.pickedApps.length}',
+      if (picked.isNotEmpty) 'Отмечены · ${selected.length}',
       ...picked.indexed.map(
         (e) => (e.$2, e.$1 == 0, e.$1 == picked.length - 1),
       ),
@@ -275,7 +316,10 @@ class _AppsScreenState extends State<AppsScreen> {
     if (items.isEmpty) return const _Empty('Ничего не нашлось');
 
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+      // A different filter starts at the first match. Toggling a row keeps
+      // the scroll position because neither part of this key changes.
+      key: ValueKey((q, _showSystem)),
+      padding: const EdgeInsets.only(bottom: 16),
       itemCount: items.length,
       itemBuilder: (context, i) {
         final it = items[i];
@@ -291,7 +335,7 @@ class _AppsScreenState extends State<AppsScreen> {
           app: app,
           first: first,
           last: last,
-          checked: s.pickedApps.contains(app.package),
+          checked: selected.contains(app.package),
           onTap: () => _toggle(s, app.package),
         );
       },
@@ -354,24 +398,7 @@ class _AppRow extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: c.chip,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    app.name.isEmpty
-                        ? '?'
-                        : app.name.characters.first.toUpperCase(),
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
+                _AppIcon(app),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -410,6 +437,40 @@ class _AppRow extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AppIcon extends StatelessWidget {
+  const _AppIcon(this.app);
+  final InstalledApp app;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hopper;
+    final fallback = DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.chip,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(HopperIcons.squaresFour, size: 20, color: c.muted),
+    );
+    return SizedBox.square(
+      dimension: 36,
+      child: FutureBuilder<Uint8List?>(
+        key: ValueKey((app.package, app.iconVersion)),
+        future: InstalledApps.icon(app),
+        builder: (context, snapshot) {
+          final bytes = snapshot.data;
+          if (bytes == null || bytes.isEmpty) return fallback;
+          return Image.memory(
+            bytes,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => fallback,
+          );
+        },
       ),
     );
   }
