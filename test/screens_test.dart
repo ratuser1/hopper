@@ -7,12 +7,13 @@ import 'package:hopper/models/proxy.dart';
 import 'package:hopper/screens/add_proxy_screen.dart';
 import 'package:hopper/screens/apps_screen.dart';
 import 'package:hopper/screens/desktop/desktop_shell.dart';
-import 'package:hopper/screens/desktop/tray.dart';
 import 'package:hopper/screens/proxies_screen.dart';
 import 'package:hopper/screens/settings_screen.dart';
 import 'package:hopper/screens/shell.dart';
+import 'package:hopper/services/desktop_window.dart';
 import 'package:hopper/state/app_state.dart';
 import 'package:hopper/theme/hopper_theme.dart';
+import 'package:hopper/widgets/common.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -268,26 +269,99 @@ void main() {
     }
   });
 
-  testWidgets('tray fits server list and error in dark theme', (tester) async {
-    await showScreen(
-      tester,
-      const Size(320, 420),
-      TrayContents(
-        data: {
-          'status': 'off',
-          'error': 'Для TUN запустите Hopper от имени администратора.',
+  for (final size in const [Size(860, 550), Size(1120, 720)]) {
+    testWidgets('manual Windows proxy and clipboard $size', (tester) async {
+      final copies = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copies.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await showScreen(
+        tester,
+        size,
+        const DesktopShell(),
+        dark: size.width < 1000,
+      );
+      final modes = find.byType(Segmented<ConnectMode>);
+      await tester.tap(
+        find.descendant(of: modes, matching: find.text('Прокси')),
+      );
+      await tester.pumpAndSettle();
+      final state = AppScope.read(tester.element(modes));
+      expect(state.connectMode, ConnectMode.local);
+      await tester.tap(find.text('127.0.0.1:7890'));
+      await tester.pumpAndSettle();
+      expect(copies, ['127.0.0.1:7890']);
+      await tester.tap(find.text('Приложения').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Ручная настройка прокси'), findsOneWidget);
+      await tester.tap(find.text('Изменить порт'));
+      await tester.pumpAndSettle();
+      final port = find.widgetWithText(TextField, '7890');
+      await tester.enterText(port, '8217');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(state.localPort, 8217);
+      await tester.tap(find.text('Приложения').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Копировать адрес'));
+      await tester.pumpAndSettle();
+      expect(copies.last, '127.0.0.1:8217');
+      expect(find.textContaining('127.0.0.1 и 8217'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  test(
+    'native tray reports local endpoint, selection, theme and errors',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'hopper.state.v1': jsonEncode({
           'proxies': List.generate(
             8,
-            (i) => {'id': '$i', 'title': proxy.title, 'ping': 'нет ответа'},
+            (i) => {
+              ...proxy.toJson(),
+              'id': '$i',
+              if (!Platform.isWindows) ...{'username': '', 'password': ''},
+            },
           ),
-          'id': '3',
-        },
-      ),
-      dark: true,
-    );
-    expect(find.text('Выйти'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+          'selected': '3',
+          'connectMode': 'local',
+          'localPort': 8123,
+          'theme': 'system',
+        }),
+      });
+      final backend = FakeBackend();
+      final state = await AppState.load(backend: backend);
+      addTearDown(state.dispose);
+      await state.connect();
+      final tray = DesktopWindow.traySnapshot(state, Brightness.dark);
+      expect(tray['title'], 'Подключено');
+      expect(tray['active'], true);
+      expect(tray['detail'], 'Прокси · 127.0.0.1:8123');
+      expect(tray['card'], HopperPalette.dark.card.toARGB32());
+      final rows = (tray['proxies'] as List).cast<Map>();
+      expect(rows, hasLength(8));
+      expect(rows.singleWhere((row) => row['selected'] == true)['id'], '3');
+      expect(jsonEncode(tray), isNot(contains('alice')));
+      expect(jsonEncode(tray), isNot(contains('example')));
+      backend.error = 'Сервер недоступен';
+      await state.connect();
+      final error = DesktopWindow.traySnapshot(state, Brightness.light);
+      expect(error['active'], false);
+      expect(error['error'], true);
+      expect(error['detail'], backend.error);
+      expect(error['card'], HopperPalette.light.card.toARGB32());
+    },
+  );
 
   testWidgets('cancel export keeps credentials off the clipboard', (
     tester,

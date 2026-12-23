@@ -36,6 +36,14 @@ migrate_working_dir/
 # Private bug reports and screenshots from devices
 /Bugs/
 
+# Local design references and project analysis
+/htmls/
+/htmls_PNG_RENDER/
+/win_htmls/
+/win_htmls_renders/
+/graphify-out/
+/clean_chat.txt
+
 # Symbolication related
 app.*.symbols
 

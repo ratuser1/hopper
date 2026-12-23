@@ -11,6 +11,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
+#include "tray_popup.h"
 
 namespace {
 
@@ -20,14 +21,6 @@ const UINT kTaskbarCreated = RegisterWindowMessage(L"TaskbarCreated");
 using Value = flutter::EncodableValue;
 using Channel = flutter::MethodChannel<Value>;
 using Controller = flutter::FlutterViewController;
-
-std::unique_ptr<Controller> CreateHopperView(int width, int height,
-                                             flutter::DartProject project) {
-  // The Impeller GLES path crashed in ANGLE's D3D11 uniform buffer update.
-  // Use the Windows embedder's Skia path for both the main and tray engines.
-  project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
-  return std::make_unique<Controller>(width, height, project);
-}
 
 int Scale(HWND w, int size) {
   return MulDiv(size, static_cast<int>(GetDpiForWindow(w)), 96);
@@ -66,98 +59,6 @@ void Restore(HWND window) {
 }
 }  // namespace
 
-// Lazy, independent view. It cannot change proxy settings on its own.
-class TrayPopup final : public Win32Window {
- public:
-  TrayPopup(HWND main, Channel* owner, const Value* snapshot)
-      : main_(main), owner_(owner), snapshot_(snapshot) {}
-
-  ~TrayPopup() override {
-    // Flutter destroys its child HWND synchronously. This can re-enter the
-    // popup's MessageHandler after the underlying view is already gone.
-    // reset() clears the member before invoking the controller destructor.
-    ready_ = false;
-    if (channel_) channel_->SetMethodCallHandler(nullptr);
-    channel_.reset();
-    controller_.reset();
-  }
-
-  void Sync() {
-    if (ready_) channel_->InvokeMethod("snapshot", std::make_unique<Value>(*snapshot_));
-  }
-
-  void Open() {
-    POINT cursor;
-    GetCursorPos(&cursor);
-    MONITORINFO info{sizeof(info)};
-    GetMonitorInfo(MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST), &info);
-    RECT area = info.rcWork;
-    const int width = Scale(GetHandle(), 320);
-    const int height = Scale(GetHandle(), 420);
-    const int margin = Scale(GetHandle(), 8);
-    int x = std::clamp<int>(cursor.x - width / 2, area.left,
-                            std::max<LONG>(area.left, area.right - width - margin));
-    int y = std::clamp<int>(cursor.y - height - margin, area.top,
-                            std::max<LONG>(area.top, area.bottom - height - margin));
-    SetWindowPos(GetHandle(), HWND_TOPMOST, x, y, width, height, SWP_SHOWWINDOW);
-    SetForegroundWindow(GetHandle());
-    Sync();
-  }
-
- protected:
-  bool OnCreate() override {
-    auto w = GetHandle();
-    SetWindowLongPtr(w, GWL_STYLE, WS_POPUP | WS_CLIPCHILDREN);
-    SetWindowLongPtr(w, GWL_EXSTYLE, WS_EX_TOOLWINDOW);
-    SetWindowPos(w, nullptr, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
-    flutter::DartProject project(L"data");
-    project.set_dart_entrypoint("trayMain");
-    auto rect = GetClientArea();
-    controller_ = CreateHopperView(rect.right, rect.bottom, project);
-    if (!controller_->engine() || !controller_->view()) return false;
-    SetChildContent(controller_->view()->GetNativeWindow());
-    channel_ = WindowChannel(controller_.get());
-    channel_->SetMethodCallHandler([this](const auto& call, auto result) {
-      const auto& name = call.method_name();
-      if (name == "ready") {
-        ready_ = true;
-        Sync();
-      } else if (name == "toggle" || name == "select") {
-        owner_->InvokeMethod(name, call.arguments() ?
-            std::make_unique<Value>(*call.arguments()) : nullptr);
-      } else {
-        ShowWindow(GetHandle(), SW_HIDE);
-        if (name == "show") Restore(main_);
-        if (name == "quit") owner_->InvokeMethod("quit", nullptr);
-      }
-      result->Success();
-    });
-    controller_->ForceRedraw();
-    return true;
-  }
-
-  LRESULT MessageHandler(HWND w, UINT message, WPARAM wp, LPARAM lp) noexcept override {
-    if (message == WM_CLOSE || (message == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE)) {
-      ShowWindow(w, SW_HIDE);
-      return 0;
-    }
-    if (controller_) {
-      auto result = controller_->HandleTopLevelWindowProc(w, message, wp, lp);
-      if (result) return *result;
-    }
-    return Win32Window::MessageHandler(w, message, wp, lp);
-  }
-
- private:
-  HWND main_;
-  Channel* owner_;
-  const Value* snapshot_;
-  std::unique_ptr<Controller> controller_;
-  std::unique_ptr<Channel> channel_;
-  bool ready_ = false;
-};
-
 FlutterWindow::FlutterWindow(const flutter::DartProject& project) : project_(project) {}
 FlutterWindow::~FlutterWindow() = default;
 
@@ -174,8 +75,14 @@ bool FlutterWindow::TrayIcon(DWORD operation) {
 }
 
 void FlutterWindow::ShowTray() {
+  if (!ready_) {
+    Restore(GetHandle());
+    return;
+  }
   if (!popup_) {
-    popup_ = std::make_unique<TrayPopup>(GetHandle(), channel_.get(), &snapshot_);
+    popup_ = std::make_unique<TrayPopup>(*channel_, snapshot_, [this]() {
+      Restore(GetHandle());
+    });
     if (!popup_->Create(L"Hopper Tray", {0, 0}, {320, 420})) {
       popup_.reset();
       Restore(GetHandle());
@@ -233,7 +140,9 @@ bool FlutterWindow::OnCreate() {
                SWP_NOZORDER | SWP_FRAMECHANGED);
   const MARGINS margins{1, 1, 1, 1};
   DwmExtendFrameIntoClientArea(w, &margins);
-  flutter_controller_ = CreateHopperView(width, height, project_);
+  // Keep the main window on Skia. Impeller crashed in ANGLE's D3D11 path.
+  project_.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
+  flutter_controller_ = std::make_unique<Controller>(width, height, project_);
   if (!flutter_controller_->engine() || !flutter_controller_->view()) return false;
   RegisterPlugins(flutter_controller_->engine());
   auto view = flutter_controller_->view()->GetNativeWindow();

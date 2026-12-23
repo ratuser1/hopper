@@ -10,6 +10,7 @@ import '../home_screen.dart';
 import 'desktop_apps.dart';
 import 'desktop_proxies.dart';
 import 'desktop_settings.dart';
+import 'desktop_widgets.dart';
 
 class DesktopShell extends StatefulWidget {
   const DesktopShell({super.key});
@@ -56,11 +57,7 @@ class _DesktopShellState extends State<DesktopShell> {
     final wide = MediaQuery.sizeOf(context).width >= 1000;
     final p = s.selected;
     final ping = p == null ? '' : DesktopWindow.pingLabel(s.pingOf(p.id));
-    final title = switch (s.status) {
-      ConnectionStatus.off => 'Отключено',
-      ConnectionStatus.on => 'Подключено',
-      ConnectionStatus.connecting => 'Подключаемся…',
-    };
+    final title = DesktopWindow.statusLabel(s.status);
     final subtitle = p == null
         ? 'Нет прокси'
         : [p.title, if (ping.isNotEmpty) ping].join(' · ');
@@ -276,7 +273,10 @@ class _DesktopShellState extends State<DesktopShell> {
                                 active: index == 1,
                                 createRequest: newProxy,
                               ),
-                              DesktopApps(active: index == 2),
+                              if (s.connectMode == ConnectMode.local)
+                                LocalProxyApps(onSettings: () => go(3))
+                              else
+                                DesktopApps(active: index == 2),
                               const DesktopSettings(),
                             ].indexed)
                               TickerMode(
@@ -322,9 +322,15 @@ class _Dashboard extends StatelessWidget {
     final s = AppScope.of(context);
     final p = s.selected;
     final c = context.hopper;
-    final system = s.connectMode == ConnectMode.system;
-    Widget row(IconData icon, String name, String value, int page) => Pressable(
-      onTap: () => go(page),
+    final local = s.connectMode == ConnectMode.local;
+    Widget row(
+      IconData icon,
+      String name,
+      String value,
+      VoidCallback onTap, {
+      IconData trailing = HopperIcons.caretRight,
+    }) => Pressable(
+      onTap: onTap,
       scale: .985,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -364,7 +370,7 @@ class _Dashboard extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(HopperIcons.caretRight, color: c.muted, size: 18),
+            Icon(trailing, color: c.muted, size: 18),
           ],
         ),
       ),
@@ -438,26 +444,41 @@ class _Dashboard extends StatelessWidget {
                           children: [
                             row(
                               HopperIcons.hardDrives,
-                              'Прокси',
+                              local ? 'Сервер' : 'Прокси',
                               p == null
                                   ? 'Добавить прокси'
                                   : '${p.title} · ${p.type.label}',
-                              1,
+                              () => go(1),
                             ),
-                            row(
-                              HopperIcons.squaresFour,
-                              'Приложения',
-                              system
-                                  ? 'По настройкам системы'
-                                  : switch (s.appsMode) {
-                                      AppsMode.all => 'Все через прокси',
-                                      AppsMode.only =>
-                                        'Только выбранные · ${s.pickedApps.length}',
-                                      AppsMode.except =>
-                                        'Кроме выбранных · ${s.pickedApps.length}',
-                                    },
-                              2,
-                            ),
+                            if (local)
+                              Tooltip(
+                                message: 'Скопировать адрес прокси',
+                                child: row(
+                                  HopperIcons.appWindow,
+                                  'Адрес · HTTP и SOCKS5',
+                                  s.localEndpoint,
+                                  () => copyLocalAddress(
+                                    context,
+                                    s.localEndpoint,
+                                  ),
+                                  trailing: HopperIcons.copy,
+                                ),
+                              )
+                            else
+                              row(
+                                HopperIcons.squaresFour,
+                                'Приложения',
+                                s.connectMode == ConnectMode.system
+                                    ? 'По настройкам системы'
+                                    : switch (s.appsMode) {
+                                        AppsMode.all => 'Все через прокси',
+                                        AppsMode.only =>
+                                          'Только выбранные · ${s.pickedApps.length}',
+                                        AppsMode.except =>
+                                          'Кроме выбранных · ${s.pickedApps.length}',
+                                      },
+                                () => go(2),
+                              ),
                           ],
                         ),
                         const SizedBox(height: 14),
@@ -465,7 +486,7 @@ class _Dashboard extends StatelessWidget {
                         const SizedBox(height: 10),
                         Segmented<ConnectMode>(
                           values: ConnectMode.values,
-                          labelOf: (m) => m.label,
+                          labelOf: (m) => m.shortLabel,
                           selected: s.connectMode,
                           onChanged: (m) => s.connectMode = m,
                           dense: true,
@@ -474,9 +495,11 @@ class _Dashboard extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Text(
-                            system
-                                ? 'Браузеры и программы, использующие системный прокси. Без прав администратора.'
-                                : 'Трафик через виртуальный адаптер. Запустите Hopper от имени администратора.',
+                            switch (s.connectMode) {
+                              ConnectMode.system => 'Браузеры и программы, использующие системный прокси. Без прав администратора.',
+                              ConnectMode.tun => 'Весь трафик или выбранные программы через TUN. Нужны права администратора.',
+                              ConnectMode.local => 'Укажите адрес выше в нужных программах. Hopper не меняет системный прокси Windows.',
+                            },
                             style: TextStyle(
                               fontSize: 13,
                               height: 1.45,

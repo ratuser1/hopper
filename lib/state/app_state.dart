@@ -23,13 +23,15 @@ enum AppsMode {
   final String label;
 }
 
-/// Как перехватывать трафик на компьютере.
+/// Как программы подключаются к Hopper на компьютере.
 enum ConnectMode {
-  system('Системный прокси'),
-  tun('Весь трафик (TUN)');
+  system('Системный прокси', 'Системный'),
+  tun('Весь трафик (TUN)', 'TUN'),
+  local('Локальный прокси', 'Прокси');
 
-  const ConnectMode(this.label);
+  const ConnectMode(this.label, this.shortLabel);
   final String label;
+  final String shortLabel;
 }
 
 /// Всё состояние приложения + сохранение на диск.
@@ -495,6 +497,11 @@ class AppState extends ChangeNotifier {
   /// Порт моста (SOCKS5 + HTTP). 0 — любой свободный.
   int _localPort = 7890;
   int get localPort => _localPort;
+  int get effectiveLocalPort => _status == ConnectionStatus.on
+      ? _backend.listeningPort ?? localPort
+      : localPort;
+  String get localEndpoint => '127.0.0.1:$effectiveLocalPort';
+
   set localPort(int v) {
     if (v == _localPort) return;
     _set(() => _localPort = v);

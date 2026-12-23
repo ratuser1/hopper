@@ -1,0 +1,86 @@
+name: Build Hopper
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hopper-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            os: windows-2025
+            file: Hopper-Windows-x64.zip
+          - platform: Android
+            os: ubuntu-24.04
+            file: Hopper-Android.apk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.platform == 'Android'
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: '3.50.2'
+          cache: true
+
+      - run: flutter pub get --enforce-lockfile
+
+      # The Windows suite also exercises DPAPI and a temporary registry key.
+      - name: Analyze Dart
+        if: matrix.platform == 'Windows'
+        run: dart analyze lib test tool/qa/windows
+
+      - name: Run tests
+        if: matrix.platform == 'Windows'
+        run: flutter test --no-pub --concurrency=2 -r expanded
+
+      - name: Build Windows x64
+        if: matrix.platform == 'Windows'
+        run: flutter build windows --release --no-pub
+
+      - name: Build and verify Android APK
+        if: matrix.platform == 'Android'
+        run: |
+          flutter build apk --release --no-pub
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          echo 'This test APK uses a temporary signing key.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate and package
+        shell: pwsh
+        run: |
+          ./tool/Package-Hopper.ps1 -Platform ${{ matrix.platform }}
+          Get-Content build/dist/SHA256SUMS.txt | Add-Content $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload ${{ matrix.file }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/dist/${{ matrix.file }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true

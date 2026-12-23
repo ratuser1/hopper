@@ -11,6 +11,81 @@ import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
 import 'desktop_widgets.dart';
 
+/// Manual clients choose the proxy themselves. Do not enumerate programs or
+/// imply that the saved TUN rules apply to this mode.
+class LocalProxyApps extends StatelessWidget {
+  const LocalProxyApps({super.key, required this.onSettings});
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final c = context.hopper;
+    final address = s.localEndpoint;
+    return ListView(
+      children: [
+        DeskTitle(
+          'Приложения',
+          actions: [
+            DeskButton('Изменить порт', onSettings, icon: HopperIcons.gear),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const SectionLabel('Ручная настройка прокси'),
+        const SizedBox(height: 10),
+        GroupCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          address,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'HTTP или SOCKS5 · без логина и пароля',
+                          style: TextStyle(color: c.muted, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  ),
+                  DeskButton(
+                    'Копировать адрес',
+                    () => copyLocalAddress(context, address),
+                    icon: HopperIcons.copy,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Включите Hopper на главной, затем откройте настройки прокси в нужной программе. '
+          'Если адрес и порт вводятся отдельно, укажите 127.0.0.1 и ${s.effectiveLocalPort}. '
+          'Остальные программы продолжат работать как раньше.',
+          style: TextStyle(color: c.muted, height: 1.45, fontSize: 14),
+        ),
+        const SizedBox(height: 20),
+        DeskNote(
+          text: 'Для автоматического выбора программ нужен режим TUN и права администратора.',
+          action: 'Перейти на TUN',
+          icon: HopperIcons.info,
+          onTap: () => s.connectMode = ConnectMode.tun,
+        ),
+      ],
+    );
+  }
+}
+
 class DesktopApps extends StatefulWidget {
   const DesktopApps({super.key, required this.active});
   final bool active;

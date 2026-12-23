@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -53,6 +54,9 @@ abstract class ConnectionBackend {
 
   /// Экран «Приложения» есть (на Windows работает в режиме TUN).
   bool get perAppRouting;
+
+  /// HTTP/SOCKS5 listener port, including one assigned by the OS.
+  int? get listeningPort => null;
 
   /// При запуске: прибрать за прошлым сеансом, если он упал «подключённым».
   Future<void> recover();
@@ -133,8 +137,8 @@ class _AndroidBackend extends ConnectionBackend {
   void dispose() => _channel.setMethodCallHandler(null);
 }
 
-/// Windows: a mixed listener is available in both modes. Only system proxy
-/// mode changes WinINET. A second, private listener receives packets from hev.
+/// Windows always runs a mixed listener. System mode also configures WinINET,
+/// while TUN uses a second, private listener for packets from hev.
 class WindowsBackend extends ConnectionBackend {
   WindowsBackend(this._prefs, {this.system = const WindowsSystemProxy()});
 
@@ -147,6 +151,9 @@ class WindowsBackend extends ConnectionBackend {
   Timer? _checkNetwork;
   List<Proxy>? _activeChain;
   static const _backupKey = 'hopper.windows.proxyBackup';
+
+  @override
+  int? get listeningPort => _bridge?.running == true ? _bridge!.port : null;
 
   @override
   bool get routesTraffic => true;
@@ -173,27 +180,36 @@ class WindowsBackend extends ConnectionBackend {
   @override
   Future<String?> prepare(BackendOptions options) async {
     if (_tun != null) await stop();
+    // Release WinINET before a potentially slow probe, keeping the socket.
+    await _detachForLocalMode(options);
     if (options.mode == ConnectMode.tun && !WindowsTun.isAdmin) {
       return 'Для TUN запустите Hopper от имени администратора.';
     }
     return null;
   }
 
+  Future<void> _detachForLocalMode(BackendOptions options) async {
+    if (options.mode == ConnectMode.local &&
+        _options?.mode == ConnectMode.system &&
+        _prefs.containsKey(_backupKey)) {
+      await recover();
+    }
+  }
+
   @override
   Future<String?> start(List<Proxy> chain, BackendOptions options) async {
     _checkNetwork?.cancel();
-    if (options.mode == ConnectMode.system &&
+    final reuse =
+        options.mode != ConnectMode.tun &&
+        _tun == null &&
         _bridge?.running == true &&
-        _options?.mode == options.mode &&
         _options?.localPort == options.localPort &&
-        _options?.lan == options.lan) {
-      _bridge!.switchTo(chain);
-      _watch(chain, options.reconnect);
-      return null;
-    }
-    await stop();
-    _options = options;
+        _options?.lan == options.lan;
+    if (!reuse) await stop();
     try {
+      // start() may also be used without a preflight probe.
+      if (reuse) await _detachForLocalMode(options);
+      _options = options;
       if (options.mode == ConnectMode.tun) {
         final (policy, resolved) = await WindowsTun.prepare(
           chain,
@@ -210,16 +226,23 @@ class WindowsBackend extends ConnectionBackend {
         if (error == null) _watch(resolved, options.reconnect);
         return error;
       }
-      _bridge = LocalBridge();
-      final port = await _listen(chain, options);
-      final endpoint = '127.0.0.1:$port';
-      final saved = system.read();
-      final backedUp = await _prefs.setString(
-        _backupKey,
-        jsonEncode({...saved, 'installed': endpoint}),
-      );
-      if (!backedUp) return 'Не удалось сохранить текущие настройки Windows';
-      system.enable(endpoint);
+      if (!reuse) {
+        _bridge = LocalBridge();
+        await _listen(chain, options);
+      } else if (!listEquals(_activeChain, chain)) {
+        _bridge!.switchTo(chain);
+      }
+      if (options.mode == ConnectMode.system &&
+          !_prefs.containsKey(_backupKey)) {
+        final endpoint = '127.0.0.1:${_bridge!.port}';
+        final saved = system.read();
+        final backedUp = await _prefs.setString(
+          _backupKey,
+          jsonEncode({...saved, 'installed': endpoint}),
+        );
+        if (!backedUp) return 'Не удалось сохранить текущие настройки Windows';
+        system.enable(endpoint);
+      }
       _watch(chain, options.reconnect);
       return null;
     } on SocketException catch (e) {

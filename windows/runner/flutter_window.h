@@ -35,8 +35,8 @@ class FlutterWindow : public Win32Window {
   using Value = flutter::EncodableValue;
   using Channel = flutter::MethodChannel<Value>;
   std::unique_ptr<Channel> channel_;
-  std::unique_ptr<TrayPopup> popup_;
   Value snapshot_;
+  std::unique_ptr<TrayPopup> popup_;
   bool tray_available_ = false;
   bool ready_ = false;
   void ConfigureChannel();

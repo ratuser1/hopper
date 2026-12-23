@@ -1,7 +1,21 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/hopper_theme.dart';
 import '../../widgets/common.dart';
+
+Future<void> copyLocalAddress(BuildContext context, String address) async {
+  try {
+    await Clipboard.setData(ClipboardData(text: address));
+    if (context.mounted) {
+      showHopperToast(context, 'Адрес скопирован · $address');
+    }
+  } on PlatformException {
+    if (context.mounted) {
+      showHopperToast(context, 'Не удалось скопировать адрес');
+    }
+  }
+}
 
 class DeskTitle extends StatelessWidget {
   const DeskTitle(this.text, {super.key, this.actions = const []});

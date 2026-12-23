@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
 import 'models/proxy.dart';
-import 'screens/desktop/tray.dart';
 import 'services/desktop_window.dart';
 import 'services/local_bridge.dart';
 import 'state/app_state.dart';
@@ -18,12 +17,6 @@ Future<void> main() async {
   final state = await AppState.load();
   if (Platform.isWindows) await DesktopWindow.attach(state);
   runApp(HopperApp(state: state));
-}
-
-@pragma('vm:entry-point')
-void trayMain() {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(const HopperTray());
 }
 
 /// Entry point for the Android foreground service. It has no Activity or UI.
