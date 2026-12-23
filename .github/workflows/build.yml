@@ -60,21 +60,58 @@ jobs:
         if: matrix.platform == 'Windows'
         run: flutter build windows --release --no-pub
 
-      - name: Build and verify Android APK
+      - name: Build Android APK
         if: matrix.platform == 'Android'
-        run: |
-          flutter build apk --release --no-pub
-          apk=build/app/outputs/flutter-apk/app-release.apk
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" verify "$apk"
-          "$tools/zipalign" -c -P 16 4 "$apk"
-          echo 'This test APK uses a temporary signing key.' >> "$GITHUB_STEP_SUMMARY"
+        run: flutter build apk --release --no-pub
 
       - name: Validate and package
         shell: pwsh
+        run: ./tool/Package-Hopper.ps1 -Platform ${{ matrix.platform }}
+
+      # Only this step receives the key. Keep it out of Gradle and build caches.
+      - name: Sign official Android build
+        if: matrix.platform == 'Android' && github.repository == 'ratuser1/hopper' && github.ref == 'refs/heads/main'
+        env:
+          HOPPER_KEYSTORE_BASE64: ${{ secrets.HOPPER_KEYSTORE_BASE64 }}
+          HOPPER_KEYSTORE_PASSWORD: ${{ secrets.HOPPER_KEYSTORE_PASSWORD }}
+        shell: bash
         run: |
-          ./tool/Package-Hopper.ps1 -Platform ${{ matrix.platform }}
-          Get-Content build/dist/SHA256SUMS.txt | Add-Content $env:GITHUB_STEP_SUMMARY
+          set -euo pipefail
+          : "${HOPPER_KEYSTORE_BASE64:?Missing Android keystore}"
+          : "${HOPPER_KEYSTORE_PASSWORD:?Missing Android keystore password}"
+          key=$(mktemp "$RUNNER_TEMP/hopper.XXXXXXXX")
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$HOPPER_KEYSTORE_BASE64" | base64 --decode > "$key"
+          unset HOPPER_KEYSTORE_BASE64
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$key" --ks-key-alias hopper --ks-pass env:HOPPER_KEYSTORE_PASSWORD \
+            --v1-signing-enabled true --v2-signing-enabled true \
+            --v3-signing-enabled true --v4-signing-enabled false \
+            --out build/dist/Hopper-Android.apk build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Verify packaged Android APK
+        if: matrix.platform == 'Android'
+        working-directory: build/dist
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=Hopper-Android.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/certs.txt"
+          if [[ "$GITHUB_REPOSITORY" == ratuser1/hopper && "$GITHUB_REF" == refs/heads/main ]]; then
+            expected=8b486354f2280732959ace2b1f7a9f4a576f38f76993428fc3d0a7c5b70eff8c
+            grep -Fx "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/certs.txt"
+            grep -Fx 'Number of signers: 1' "$RUNNER_TEMP/certs.txt"
+            printf 'Android signing certificate SHA-256 `%s`\n' "$expected" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'This test APK uses a temporary signing key.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          sha256sum "$apk" > SHA256SUMS.txt
+
+      - name: Show package digest
+        shell: pwsh
+        run: Get-Content build/dist/SHA256SUMS.txt | Add-Content $env:GITHUB_STEP_SUMMARY
 
       - name: Upload ${{ matrix.file }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

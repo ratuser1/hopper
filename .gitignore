@@ -44,6 +44,15 @@ migrate_working_dir/
 /graphify-out/
 /clean_chat.txt
 
+# Local signing credentials
+key.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pk8
+*.idsig
+
 # Symbolication related
 app.*.symbols
 
