@@ -98,9 +98,9 @@ class _ProxiesScreenState extends State<ProxiesScreen>
 
   void _checkAll(AppState s) {
     if (s.checkingAll) return;
-    _spin.repeat();
+    if (!MediaQuery.disableAnimationsOf(context)) _spin.repeat();
     s.checkAll().then((_) {
-      if (!mounted) return;
+      if (!mounted || !_spin.isAnimating) return;
       // Докручиваем до целого оборота, чтобы не «дёргалось».
       _spin.animateTo(1, duration: Motion.medium * (1 - _spin.value) * 2);
       _spin.addStatusListener(_resetSpin);
@@ -145,7 +145,7 @@ class _ProxiesScreenState extends State<ProxiesScreen>
                   tooltip: 'Проверить все',
                   onTap: s.proxies.isEmpty ? null : () => _checkAll(s),
                   child: RotationTransition(
-                    turns: CurvedAnimation(parent: _spin, curve: Curves.linear),
+                    turns: _spin,
                     child: Icon(
                       HopperIcons.arrowsClockwise,
                       size: HopperSize.icon,
@@ -162,12 +162,12 @@ class _ProxiesScreenState extends State<ProxiesScreen>
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             children: [
               // Баннер «В буфере: …» — выезжает, когда в буфере есть ссылка.
-              AnimatedSize(
-                duration: Motion.slow,
+              Motion.resize(
+                duration: Motion.duration(context, Motion.slow),
                 curve: Motion.emphasized,
                 alignment: Alignment.topCenter,
                 child: AnimatedSwitcher(
-                  duration: Motion.medium,
+                  duration: Motion.duration(context, Motion.medium),
                   child: suggestion == null
                       ? const SizedBox(width: double.infinity)
                       : Padding(
@@ -180,8 +180,8 @@ class _ProxiesScreenState extends State<ProxiesScreen>
                         ),
                 ),
               ),
-              AnimatedSize(
-                duration: Motion.slow,
+              Motion.resize(
+                duration: Motion.duration(context, Motion.slow),
                 curve: Motion.emphasized,
                 alignment: Alignment.topCenter,
                 child: GroupCard(
@@ -193,14 +193,13 @@ class _ProxiesScreenState extends State<ProxiesScreen>
                         selected: p.id == selected?.id,
                         ping: s.pingOf(p.id),
                         onTap: () => s.select(p.id),
-                        onLongPress: () =>
-                            Navigator.of(context)
-                                .push(sheetRoute(AddProxyScreen(editing: p))),
+                        onLongPress: () => Navigator.of(
+                          context,
+                        ).push(sheetRoute(context, AddProxyScreen(editing: p))),
                       ),
                     _AddRow(
-                      onTap: () =>
-                          Navigator.of(context)
-                              .push(sheetRoute(const AddProxyScreen())),
+                      onTap: () => Navigator.of(context)
+                          .push(sheetRoute(context, const AddProxyScreen())),
                     ),
                   ],
                 ),
@@ -350,7 +349,7 @@ class _ProxyRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     AnimatedDefaultTextStyle(
-                      duration: Motion.medium,
+                      duration: Motion.duration(context, Motion.medium),
                       style: TextStyle(
                         fontFamily: DefaultTextStyle.of(context)
                             .style
@@ -383,7 +382,7 @@ class _ProxyRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               AnimatedSwitcher(
-                duration: Motion.medium,
+                duration: Motion.duration(context, Motion.medium),
                 transitionBuilder: (child, a) => FadeTransition(
                   opacity: a,
                   child: ScaleTransition(

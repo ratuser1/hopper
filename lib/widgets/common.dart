@@ -9,10 +9,29 @@ import '../theme/hopper_theme.dart';
 abstract final class Motion {
   static const fast = Duration(milliseconds: 160);
   static const medium = Duration(milliseconds: 260);
+  static const tabs = Duration(milliseconds: 300);
   static const slow = Duration(milliseconds: 420);
   static const curve = Curves.easeOutCubic;
   static const spring = Curves.easeOutBack;
   static const emphasized = Cubic(0.2, 0.0, 0, 1.0); // M3 emphasized
+
+  static Duration duration(BuildContext context, Duration normal) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : normal;
+
+  // AnimatedSize cannot finish synchronously during its own layout pass.
+  static Widget resize({
+    required Duration duration,
+    required Curve curve,
+    Alignment alignment = Alignment.center,
+    required Widget child,
+  }) => duration == Duration.zero
+      ? child
+      : AnimatedSize(
+          duration: duration,
+          curve: curve,
+          alignment: alignment,
+          child: child,
+        );
 }
 
 /// Обёртка «нажимается»: лёгкое уменьшение при касании + тактильный отклик.
@@ -67,7 +86,9 @@ class _PressableState extends State<Pressable> {
                 widget.onLongPress!();
               },
         child: AnimatedScale(
-          scale: _down ? widget.scale : 1,
+          scale: _down && !MediaQuery.disableAnimationsOf(context)
+              ? widget.scale
+              : 1,
           duration: _down ? Motion.fast : Motion.medium,
           curve: _down ? Curves.easeOut : Motion.spring,
           child: widget.child,
@@ -210,7 +231,7 @@ class Segmented<T> extends StatelessWidget {
             child: Stack(
               children: [
                 AnimatedPositioned(
-                  duration: Motion.slow,
+                  duration: Motion.duration(context, Motion.slow),
                   curve: Motion.emphasized,
                   left: index * (w + _gap),
                   top: 0,
@@ -242,7 +263,10 @@ class Segmented<T> extends StatelessWidget {
                                 : () => onChanged(values[i]),
                             child: Center(
                               child: AnimatedDefaultTextStyle(
-                                duration: Motion.medium,
+                                duration: Motion.duration(
+                                  context,
+                                  Motion.medium,
+                                ),
                                 curve: Motion.curve,
                                 style: TextStyle(
                                   fontFamily: DefaultTextStyle.of(context)
@@ -308,7 +332,7 @@ class HopperSwitch extends StatelessWidget {
           height: 44,
           child: Center(
             child: AnimatedContainer(
-              duration: Motion.medium,
+              duration: Motion.duration(context, Motion.medium),
               curve: Motion.curve,
               width: compact ? 48 : 52,
               height: compact ? 28 : 32,
@@ -319,12 +343,12 @@ class HopperSwitch extends StatelessWidget {
               child: Stack(
                 children: [
                   AnimatedPositioned(
-                    duration: Motion.slow,
+                    duration: Motion.duration(context, Motion.slow),
                     curve: Motion.spring,
                     top: 3,
                     left: value ? 23 : 3,
                     child: AnimatedContainer(
-                      duration: Motion.medium,
+                      duration: Motion.duration(context, Motion.medium),
                       width: compact ? 22 : 26,
                       height: compact ? 22 : 26,
                       decoration: BoxDecoration(
@@ -354,7 +378,7 @@ class CheckMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.hopper;
     return AnimatedSwitcher(
-      duration: Motion.medium,
+      duration: Motion.duration(context, Motion.medium),
       switchInCurve: Motion.spring,
       switchOutCurve: Curves.easeIn,
       transitionBuilder: (child, a) => ScaleTransition(
@@ -378,7 +402,7 @@ class CheckMark extends StatelessWidget {
   }
 }
 
-/// Поле ввода: бежевая плашка 56, подпись сверху, без рамки.
+/// Подсвечиваем активное поле, оставляя цвет ошибки приоритетным.
 class HopperField extends StatelessWidget {
   const HopperField({
     super.key,
@@ -413,66 +437,163 @@ class HopperField extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.hopper;
     final scheme = Theme.of(context).colorScheme;
-    return AnimatedContainer(
-      duration: Motion.medium,
-      curve: Motion.curve,
-      height: 56,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: c.chip,
-        borderRadius: BorderRadius.circular(HopperRadius.field),
-        border: Border.all(
-          color: error ? c.warnText : Colors.transparent,
-          width: 1.5,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              height: 16 / 12,
-              fontWeight: FontWeight.w700,
-              color: error ? c.warnText : c.muted,
-            ),
-          ),
-          TextField(
-            controller: controller,
-            focusNode: focusNode,
-            onSubmitted: onSubmitted,
-            keyboardType: keyboardType,
-            obscureText: obscure,
-            textInputAction: textInputAction,
-            onChanged: onChanged,
-            inputFormatters: inputFormatters,
-            autocorrect: false,
-            enableSuggestions: !obscure,
-            cursorColor: c.accentText,
-            style: TextStyle(
-              fontSize: fontSize,
-              height: 22 / fontSize,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
-            decoration: InputDecoration(
-              isDense: true,
-              filled: false,
-              contentPadding: EdgeInsets.zero,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              hintText: hint,
-              hintStyle: TextStyle(
-                fontSize: fontSize,
-                fontWeight: FontWeight.w600,
-                color: c.muted,
+    return Focus(
+      canRequestFocus: false,
+      child: Builder(
+        builder: (context) {
+          final focused = Focus.of(context).hasFocus;
+          return AnimatedContainer(
+            duration: Motion.duration(context, Motion.fast),
+            curve: Motion.curve,
+            height: 56,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            decoration: BoxDecoration(
+              color: c.chip,
+              borderRadius: BorderRadius.circular(HopperRadius.field),
+              border: Border.all(
+                color: error
+                    ? c.warnText
+                    : focused
+                    ? c.accentText
+                    : Colors.transparent,
+                width: 1.5,
               ),
             ),
-          ),
-        ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 16 / 12,
+                    fontWeight: FontWeight.w700,
+                    color: error
+                        ? c.warnText
+                        : focused
+                        ? c.accentText
+                        : c.muted,
+                  ),
+                ),
+                TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  onSubmitted: onSubmitted,
+                  keyboardType: keyboardType,
+                  obscureText: obscure,
+                  textInputAction: textInputAction,
+                  onChanged: onChanged,
+                  inputFormatters: inputFormatters,
+                  autocorrect: false,
+                  enableSuggestions: !obscure,
+                  cursorColor: c.accentText,
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    height: 22 / fontSize,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: false,
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    hintText: hint,
+                    hintStyle: TextStyle(
+                      fontSize: fontSize,
+                      fontWeight: FontWeight.w600,
+                      color: c.muted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Поиск программ с одинаковой очисткой на обеих платформах.
+class AppSearchField extends StatelessWidget {
+  const AppSearchField({
+    super.key,
+    required this.controller,
+    required this.onChanged,
+    required this.hint,
+    this.focusNode,
+  });
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final String hint;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hopper;
+    void clear() {
+      controller.clear();
+      onChanged('');
+    }
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (controller.text.isEmpty) {
+            FocusScope.of(context).unfocus();
+          } else {
+            clear();
+          }
+        },
+      },
+      child: Container(
+        height: 44,
+        padding: const EdgeInsets.only(left: 14),
+        decoration: BoxDecoration(
+          color: c.chip,
+          borderRadius: BorderRadius.circular(HopperRadius.field),
+        ),
+        child: Row(
+          children: [
+            Icon(HopperIcons.magnifyingGlass, size: 19, color: c.muted),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                onChanged: onChanged,
+                textInputAction: TextInputAction.search,
+                style: const TextStyle(fontSize: 15),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  hintText: hint,
+                  hintStyle: TextStyle(color: c.muted, fontSize: 15),
+                ),
+              ),
+            ),
+            Motion.resize(
+              duration: Motion.duration(context, Motion.fast),
+              curve: Motion.curve,
+              child: controller.text.isEmpty
+                  ? const SizedBox(width: 12, height: 44)
+                  : IconButton(
+                      tooltip: 'Очистить поиск',
+                      icon: Icon(HopperIcons.x, size: 16, color: c.muted),
+                      onPressed: clear,
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }

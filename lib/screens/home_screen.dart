@@ -30,14 +30,18 @@ class HomeScreen extends StatelessWidget {
     final (String title, String sub, bool isError) = switch (s.status) {
       ConnectionStatus.on => (
         'Подключено',
-        ping is PingOk ? '${p!.title} · ${ping.ms} мс' : p!.title,
+        ping is PingOk ? '${p!.title} · ${ping.ms} мс' : p?.title ?? '',
         false,
       ),
       ConnectionStatus.connecting => ('Подключаемся…', p?.title ?? '', false),
-      ConnectionStatus.off =>
-        s.lastError != null
-            ? ('Отключено', s.lastError!, true)
-            : ('Отключено', 'Нажмите, чтобы подключиться', false),
+      ConnectionStatus.off => (
+        'Отключено',
+        s.lastError ??
+            (p == null
+                ? 'Нажмите, чтобы добавить первый прокси'
+                : 'Нажмите, чтобы подключиться'),
+        s.lastError != null,
+      ),
     };
 
     return Column(
@@ -54,7 +58,7 @@ class HomeScreen extends StatelessWidget {
                 tooltip: 'Настройки',
                 onTap: () =>
                     Navigator.of(context)
-                        .push(slideRoute(const SettingsScreen())),
+                        .push(slideRoute(context, const SettingsScreen())),
               ),
             ),
           ),
@@ -72,11 +76,13 @@ class HomeScreen extends StatelessWidget {
                     children: [
                       PowerButton(
                         status: s.status,
+                        hasProxy: p != null,
                         onTap: () {
                           HapticFeedback.mediumImpact();
                           if (s.selected == null) {
-                            Navigator.of(context)
-                                .push(sheetRoute(const AddProxyScreen()));
+                            Navigator.of(
+                              context,
+                            ).push(sheetRoute(context, const AddProxyScreen()));
                           } else {
                             s.toggleConnection();
                           }
@@ -118,8 +124,9 @@ class HomeScreen extends StatelessWidget {
                             title: p?.title ?? 'Добавить прокси',
                             subtitle: p?.address ?? 'Пока нет ни одного',
                             onTap: p == null
-                                ? () => Navigator.of(context)
-                                      .push(sheetRoute(const AddProxyScreen()))
+                                ? () => Navigator.of(context).push(
+                                    sheetRoute(context, const AddProxyScreen()),
+                                  )
                                 : () => onOpenTab(1),
                           ),
                           if (s.perAppRouting)
@@ -160,7 +167,7 @@ class _FadeSwap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: Motion.medium,
+    duration: Motion.duration(context, Motion.medium),
     switchInCurve: Motion.curve,
     switchOutCurve: Curves.easeIn,
     transitionBuilder: (child, a) {
@@ -262,9 +269,15 @@ class _HomeRow extends StatelessWidget {
 /// Главная кнопка 148 с двумя кольцами (172 и 200).
 /// Подключение — расходящиеся волны; подключено — кольца мягко «дышат».
 class PowerButton extends StatefulWidget {
-  const PowerButton({super.key, required this.status, required this.onTap});
+  const PowerButton({
+    super.key,
+    required this.status,
+    required this.hasProxy,
+    required this.onTap,
+  });
 
   final ConnectionStatus status;
+  final bool hasProxy;
   final VoidCallback onTap;
 
   @override
@@ -282,9 +295,14 @@ class _PowerButtonState extends State<PowerButton>
     duration: const Duration(milliseconds: 2600),
   );
 
+  bool? _reducedMotion;
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (_reducedMotion == reduced) return;
+    _reducedMotion = reduced;
     _sync();
   }
 
@@ -295,16 +313,17 @@ class _PowerButtonState extends State<PowerButton>
   }
 
   void _sync() {
-    if (widget.status == ConnectionStatus.connecting) {
+    if (_reducedMotion == false &&
+        widget.status == ConnectionStatus.connecting) {
       _pulse.repeat();
     } else {
       _pulse.stop();
       _pulse.value = 0;
     }
-    if (widget.status == ConnectionStatus.on) {
+    if (_reducedMotion == false && widget.status == ConnectionStatus.on) {
       _breath.repeat(reverse: true);
     } else {
-      _breath.animateTo(0, duration: Motion.medium);
+      _breath.reset();
     }
   }
 
@@ -325,7 +344,11 @@ class _PowerButtonState extends State<PowerButton>
 
     return Semantics(
       button: true,
-      label: on || connecting ? 'Отключить' : 'Подключить',
+      label: !widget.hasProxy
+          ? 'Добавить прокси'
+          : on || connecting
+          ? 'Отключить'
+          : 'Подключить',
       child: SizedBox(
         width: 240,
         height: 240,
@@ -340,7 +363,7 @@ class _PowerButtonState extends State<PowerButton>
                 painter: _WavesPainter(
                   t: _pulse.value,
                   color: acc,
-                  visible: connecting,
+                  visible: connecting && _reducedMotion == false,
                 ),
               ),
             ),
@@ -354,12 +377,14 @@ class _PowerButtonState extends State<PowerButton>
                   children: [
                     _Ring(
                       size: HopperSize.powerRing2,
-                      scale: on ? 1 + 0.035 * b : 0.8,
+                      scale: on ? 1 : 0.8,
+                      breath: 1 + 0.035 * b,
                       color: acc.withValues(alpha: on ? 0.2 : 0),
                     ),
                     _Ring(
                       size: HopperSize.powerRing1,
-                      scale: on ? 1 + 0.015 * b : 0.86,
+                      scale: on ? 1 : 0.86,
+                      breath: 1 + 0.015 * b,
                       color: acc.withValues(alpha: on ? 0.4 : 0),
                     ),
                   ],
@@ -372,7 +397,7 @@ class _PowerButtonState extends State<PowerButton>
               haptic: false,
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: on ? 1 : (connecting ? 0.5 : 0)),
-                duration: Motion.slow,
+                duration: Motion.duration(context, Motion.slow),
                 curve: Motion.curve,
                 builder: (_, v, _) => Container(
                   width: HopperSize.powerButton,
@@ -397,23 +422,32 @@ class _PowerButtonState extends State<PowerButton>
 }
 
 class _Ring extends StatelessWidget {
-  const _Ring({required this.size, required this.scale, required this.color});
+  const _Ring({
+    required this.size,
+    required this.scale,
+    required this.breath,
+    required this.color,
+  });
 
   final double size;
   final double scale;
+  final double breath;
   final Color color;
 
   @override
-  Widget build(BuildContext context) => AnimatedScale(
-    scale: scale,
-    duration: Motion.slow,
-    curve: Motion.spring,
-    child: AnimatedContainer(
-      duration: Motion.slow,
-      curve: Motion.curve,
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  Widget build(BuildContext context) => Transform.scale(
+    scale: breath,
+    child: AnimatedScale(
+      scale: scale,
+      duration: Motion.duration(context, Motion.slow),
+      curve: Motion.spring,
+      child: AnimatedContainer(
+        duration: Motion.duration(context, Motion.slow),
+        curve: Motion.curve,
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
     ),
   );
 }

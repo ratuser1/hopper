@@ -12,7 +12,8 @@ import '../settings_screen.dart';
 import 'desktop_widgets.dart';
 
 class DesktopSettings extends StatefulWidget {
-  const DesktopSettings({super.key});
+  const DesktopSettings({super.key, this.portRequest = 0});
+  final int portRequest;
   @override
   State<DesktopSettings> createState() => _DesktopSettingsState();
 }
@@ -28,6 +29,23 @@ class _DesktopSettingsState extends State<DesktopSettings> {
     port.text = AppScope.read(context).localPort.toString();
     focus.addListener(() {
       if (!focus.hasFocus && mounted) _commitPort();
+    });
+  }
+
+  @override
+  void didUpdateWidget(DesktopSettings oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.portRequest == oldWidget.portRequest) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !focus.canRequestFocus) return;
+      focus.requestFocus();
+      port.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: port.text.length,
+      );
+      if (focus.context != null) {
+        Scrollable.ensureVisible(focus.context!, alignment: .5);
+      }
     });
   }
 

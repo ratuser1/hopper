@@ -87,7 +87,8 @@ class LocalProxyApps extends StatelessWidget {
 }
 
 class DesktopApps extends StatefulWidget {
-  const DesktopApps({super.key, required this.active});
+  const DesktopApps({super.key, required this.active, this.searchFocus});
+  final FocusNode? searchFocus;
   final bool active;
   @override
   State<DesktopApps> createState() => _DesktopAppsState();
@@ -95,8 +96,14 @@ class DesktopApps extends StatefulWidget {
 
 class _DesktopAppsState extends State<DesktopApps> {
   List<WinProgram>? programs;
-  String query = '';
+  final search = TextEditingController();
   bool loading = false;
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -156,6 +163,7 @@ class _DesktopAppsState extends State<DesktopApps> {
     final s = AppScope.of(context);
     final c = context.hopper;
     final all = s.appsMode == AppsMode.all;
+    final query = search.text.trim().toLowerCase();
     final apps = (programs ?? [])
         .where(
           (p) =>
@@ -210,35 +218,11 @@ class _DesktopAppsState extends State<DesktopApps> {
         Row(
           children: [
             Expanded(
-              child: Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: c.chip,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    Icon(HopperIcons.magnifyingGlass, size: 18, color: c.muted),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        onChanged: (v) =>
-                            setState(() => query = v.toLowerCase().trim()),
-                        style: const TextStyle(fontSize: 15),
-                        decoration: InputDecoration(
-                          isCollapsed: true,
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          hintText: 'Найти программу',
-                          hintStyle: TextStyle(color: c.muted, fontSize: 15),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              child: AppSearchField(
+                controller: search,
+                focusNode: widget.searchFocus,
+                hint: 'Найти программу',
+                onChanged: (_) => setState(() {}),
               ),
             ),
             const SizedBox(width: 8),
@@ -261,6 +245,7 @@ class _DesktopAppsState extends State<DesktopApps> {
                       ),
                     )
                   : GridView.builder(
+                      key: ValueKey(query),
                       padding: EdgeInsets.zero,
                       itemCount: apps.length,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(

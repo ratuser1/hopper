@@ -144,7 +144,9 @@ class _DesktopProxiesState extends State<DesktopProxies>
                         onTap: s.checkingAll || servers.isEmpty
                             ? null
                             : () async {
-                                _spin.repeat();
+                                if (!MediaQuery.disableAnimationsOf(context)) {
+                                  _spin.repeat();
+                                }
                                 await s.checkAll();
                                 if (mounted) {
                                   _spin
@@ -221,7 +223,10 @@ class _DesktopProxiesState extends State<DesktopProxies>
                                 onSecondaryTapUp: (d) =>
                                     _menu(d.globalPosition, s, p),
                                 child: AnimatedContainer(
-                                  duration: Motion.fast,
+                                  duration: Motion.duration(
+                                    context,
+                                    Motion.fast,
+                                  ),
                                   height: 62,
                                   color: selected ? c.chip : c.card,
                                   padding: const EdgeInsets.symmetric(
@@ -295,11 +300,20 @@ class _DesktopProxiesState extends State<DesktopProxies>
         const SizedBox(width: 20),
         Expanded(
           flex: 51,
-          child: AddProxyScreen(
+          child: TweenAnimationBuilder<double>(
             key: ValueKey(editing?.id),
-            editing: editing,
-            onSaved: (p) => _select(s, p),
-            onDeleted: () => setState(() => _adding = false),
+            tween: Tween(begin: 0, end: 1),
+            curve: Motion.curve,
+            duration: Motion.duration(context, Motion.medium),
+            builder: (_, t, child) => Transform.translate(
+              offset: Offset(12 * (1 - t), 0),
+              child: Opacity(opacity: 0.4 + 0.6 * t, child: child),
+            ),
+            child: AddProxyScreen(
+              editing: editing,
+              onSaved: (p) => _select(s, p),
+              onDeleted: () => setState(() => _adding = false),
+            ),
           ),
         ),
       ],

@@ -2,45 +2,29 @@ import 'package:material_ui/material_ui.dart';
 
 import 'common.dart';
 
-/// Экран «вглубь» (настройки): въезжает справа с проявлением.
-Route<T> slideRoute<T>(Widget page) => PageRouteBuilder<T>(
-  transitionDuration: Motion.slow,
-  reverseTransitionDuration: Motion.medium,
-  pageBuilder: (_, _, _) => page,
-  transitionsBuilder: (_, a, _, child) {
-    final curved = CurvedAnimation(
-      parent: a,
-      curve: Motion.emphasized,
-      reverseCurve: Curves.easeIn,
-    );
-    return SlideTransition(
-      position: Tween(
-        begin: const Offset(0.18, 0),
-        end: Offset.zero,
-      ).animate(curved),
-      child: FadeTransition(opacity: curved, child: child),
-    );
-  },
-);
+/// Settings slide in horizontally. The proxy editor rises from the bottom.
+Route<T> slideRoute<T>(BuildContext context, Widget page) =>
+    _route<T>(context, page, sheet: false);
 
-/// Модальный экран (новый прокси): поднимается снизу.
-Route<T> sheetRoute<T>(Widget page) => PageRouteBuilder<T>(
-  transitionDuration: Motion.slow,
-  reverseTransitionDuration: Motion.medium,
-  fullscreenDialog: true,
-  pageBuilder: (_, _, _) => page,
-  transitionsBuilder: (_, a, _, child) {
-    final curved = CurvedAnimation(
-      parent: a,
-      curve: Motion.emphasized,
-      reverseCurve: Curves.easeIn,
+Route<T> sheetRoute<T>(BuildContext context, Widget page) =>
+    _route<T>(context, page, sheet: true);
+
+Route<T> _route<T>(BuildContext context, Widget page, {required bool sheet}) =>
+    PageRouteBuilder<T>(
+      transitionDuration: Motion.duration(context, Motion.tabs),
+      reverseTransitionDuration: Motion.duration(context, Motion.medium),
+      fullscreenDialog: sheet,
+      pageBuilder: (_, _, _) => page,
+      transitionsBuilder: (context, animation, _, child) {
+        if (MediaQuery.disableAnimationsOf(context)) return child;
+        final eased = animation.drive(CurveTween(curve: Motion.emphasized));
+        return SlideTransition(
+          position: Tween(
+            begin: sheet ? const Offset(0, .07) : const Offset(.13, 0),
+            end: Offset.zero,
+          ).animate(eased),
+          textDirection: Directionality.of(context),
+          child: FadeTransition(opacity: eased, child: child),
+        );
+      },
     );
-    return SlideTransition(
-      position: Tween(
-        begin: const Offset(0, 0.12),
-        end: Offset.zero,
-      ).animate(curved),
-      child: FadeTransition(opacity: curved, child: child),
-    );
-  },
-);

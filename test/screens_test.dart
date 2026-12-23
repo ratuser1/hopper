@@ -7,6 +7,7 @@ import 'package:hopper/models/proxy.dart';
 import 'package:hopper/screens/add_proxy_screen.dart';
 import 'package:hopper/screens/apps_screen.dart';
 import 'package:hopper/screens/desktop/desktop_shell.dart';
+import 'package:hopper/screens/home_screen.dart';
 import 'package:hopper/screens/proxies_screen.dart';
 import 'package:hopper/screens/settings_screen.dart';
 import 'package:hopper/screens/shell.dart';
@@ -14,6 +15,7 @@ import 'package:hopper/services/desktop_window.dart';
 import 'package:hopper/state/app_state.dart';
 import 'package:hopper/theme/hopper_theme.dart';
 import 'package:hopper/widgets/common.dart';
+import 'package:hopper/widgets/tab_transition.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -93,6 +95,126 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('interrupting a tab transition keeps the editor draft', (
+    tester,
+  ) async {
+    await showScreen(
+      tester,
+      const Size(860, 550),
+      const DesktopShell(),
+      dark: true,
+    );
+    await tester.tap(find.text('Прокси').first);
+    await tester.pumpAndSettle();
+    final host = find.descendant(
+      of: find.widgetWithText(HopperField, 'Адрес'),
+      matching: find.byType(TextField),
+    );
+    expect(host, findsOneWidget);
+    await tester.enterText(host, 'work-in-progress.test');
+    await tester.tap(find.text('Настройки').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(
+      tester.widget<TextField>(host).controller!.text,
+      'work-in-progress.test',
+    );
+    expect(host.hitTestable(), findsNothing);
+    await tester.tap(find.text('Главная').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    await tester.tap(find.text('Прокси').first);
+    await tester.pumpAndSettle();
+    expect(host.hitTestable(), findsOneWidget);
+    expect(
+      tester.widget<TextField>(host).controller!.text,
+      'work-in-progress.test',
+    );
+    expect(AppScope.read(tester.element(host)).selected?.host, 'localhost');
+  });
+
+  testWidgets('Windows app search accepts Ctrl+F and Escape', (tester) async {
+    await showScreen(tester, const Size(860, 550), const DesktopShell());
+    await tester.tap(find.text('Приложения').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final field = find.descendant(
+      of: find.byType(AppSearchField),
+      matching: find.byType(TextField),
+    );
+    final input = tester.widget<TextField>(field);
+    expect(input.focusNode!.hasFocus, isTrue);
+    await tester.enterText(field, 'browser.exe');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(input.controller!.text, isEmpty);
+    expect(input.focusNode!.hasFocus, isTrue);
+  });
+
+  testWidgets('mobile navigation moves in both directions and keeps scroll', (
+    tester,
+  ) async {
+    await showScreen(tester, const Size(320, 570), const Shell());
+    final home = find.byType(HomeScreen);
+    final proxies = find.byType(ProxiesScreen);
+    final view = find.byType(TabTransition);
+    final start = tester.getTopLeft(view);
+    final scroll = find
+        .descendant(of: home, matching: find.byType(Scrollable))
+        .first;
+    await tester.drag(scroll, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    final offset = tester.state<ScrollableState>(scroll).position.pixels;
+    expect(offset, greaterThan(0));
+    await tester.tap(find.text('Прокси').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getTopLeft(home).dx, lessThan(start.dx));
+    expect(tester.getTopLeft(proxies).dx, greaterThan(start.dx));
+    await tester.pumpAndSettle();
+    expect(home, findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getTopLeft(home).dx, lessThan(start.dx));
+    expect(tester.getTopLeft(proxies).dx, greaterThan(start.dx));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(home), start);
+    expect(tester.state<ScrollableState>(scroll).position.pixels, offset);
+    expect(proxies, findsNothing);
+  });
+
+  testWidgets(
+    'reduced motion skips transitions and continuous power animation',
+    (tester) async {
+      await showScreen(
+        tester,
+        const Size(360, 640),
+        const MediaQuery(
+          data: MediaQueryData(size: Size(360, 640), disableAnimations: true),
+          child: Shell(),
+        ),
+      );
+      final state = AppScope.read(tester.element(find.byType(Shell)));
+      await state.connect();
+      await tester.pumpAndSettle();
+      expect(state.status, ConnectionStatus.on);
+      await tester.tap(find.text('Прокси').last);
+      await tester.pump();
+      expect(find.byType(HomeScreen), findsNothing);
+      expect(
+        tester.getTopLeft(find.byType(ProxiesScreen)),
+        tester.getTopLeft(find.byType(TabTransition)),
+      );
+      await tester.pumpAndSettle();
+    },
+  );
 
   for (final dark in [false, true]) {
     testWidgets('route field and paste confirmation (dark=$dark)', (
@@ -254,6 +376,13 @@ void main() {
       tester.widget<Text>(find.text('Системные')).style?.color,
       HopperTheme.dark.colorScheme.onPrimary,
     );
+    await tester.tap(find.byTooltip('Очистить поиск'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+    expect(find.byTooltip('Очистить поиск'), findsNothing);
     expect(tester.getRect(viewport), bounds);
     expect(loaded.toSet().length, loaded.length);
     expect(tester.takeException(), isNull);
@@ -304,6 +433,9 @@ void main() {
       await tester.tap(find.text('Изменить порт'));
       await tester.pumpAndSettle();
       final port = find.widgetWithText(TextField, '7890');
+      final portInput = tester.widget<TextField>(port);
+      expect(portInput.focusNode!.hasFocus, isTrue);
+      expect(portInput.controller!.selection.textInside('7890'), '7890');
       await tester.enterText(port, '8217');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();

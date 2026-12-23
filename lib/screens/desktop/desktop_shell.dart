@@ -6,6 +6,7 @@ import '../../state/app_state.dart';
 import '../../theme/hopper_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
+import '../../widgets/tab_transition.dart';
 import '../home_screen.dart';
 import 'desktop_apps.dart';
 import 'desktop_proxies.dart';
@@ -33,18 +34,22 @@ class _DesktopShellState extends State<DesktopShell> {
   ];
   int index = 0;
   int newProxy = 0;
+  int portRequest = 0;
   final _navigation = FocusNode();
+  final _appSearch = FocusNode();
 
   @override
   void dispose() {
     _navigation.dispose();
+    _appSearch.dispose();
     super.dispose();
   }
 
-  void go(int i, {bool add = false}) {
+  void go(int i, {bool add = false, bool editPort = false}) {
     _navigation.requestFocus();
     setState(() {
       if (add) ++newProxy;
+      if (editPort) ++portRequest;
       index = i;
     });
   }
@@ -81,6 +86,9 @@ class _DesktopShellState extends State<DesktopShell> {
           SingleActivator(numbers[i], control: true): () => go(i),
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
             go(1, add: true),
+        if (index == 2 && s.connectMode != ConnectMode.local)
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+              _appSearch.requestFocus(),
       },
       child: Scaffold(
         body: Focus(
@@ -136,59 +144,63 @@ class _DesktopShellState extends State<DesktopShell> {
                       ),
                       child: Column(
                         children: [
-                          for (var i = 0; i < tabs.length; i++) ...[
-                            Semantics(
-                              selected: index == i,
-                              button: true,
-                              child: Pressable(
-                                onTap: () => go(i),
-                                scale: .985,
-                                child: AnimatedContainer(
-                                  duration: Motion.medium,
-                                  curve: Motion.curve,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    color: i == index
-                                        ? palette.primary
-                                        : Colors.transparent,
-                                  ),
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: wide ? 16 : 10,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        i == index ? tabs[i].$3 : tabs[i].$2,
-                                        size: 18,
-                                        color: i == index
-                                            ? palette.onPrimary
-                                            : c.muted,
+                          SizedBox(
+                            height: 48.0 * tabs.length,
+                            child: TweenAnimationBuilder<double>(
+                              duration: Motion.duration(context, Motion.tabs),
+                              curve: Motion.emphasized,
+                              tween: Tween(end: index.toDouble()),
+                              builder: (context, position, _) => Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Positioned(
+                                    top: 48 * position,
+                                    height: 44,
+                                    left: 0,
+                                    right: 0,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: palette.primary,
+                                        borderRadius: BorderRadius.circular(14),
                                       ),
-                                      SizedBox(width: wide ? 12 : 8),
-                                      Expanded(
-                                        child: Text(
-                                          tabs[i].$1,
-                                          overflow: TextOverflow.ellipsis,
-                                          maxLines: 1,
-                                          style: TextStyle(
-                                            fontSize: wide ? 15 : 14,
-                                            fontWeight: i == index
-                                                ? FontWeight.w800
-                                                : FontWeight.w700,
-                                            color: i == index
-                                                ? palette.onPrimary
-                                                : c.muted,
+                                    ),
+                                  ),
+                                  Material(
+                                    type: MaterialType.transparency,
+                                    child: Column(
+                                      children: [
+                                        for (
+                                          var i = 0;
+                                          i < tabs.length;
+                                          i++
+                                        ) ...[
+                                          _TabButton(
+                                            name: tabs[i].$1,
+                                            icon: i == index
+                                                ? tabs[i].$3
+                                                : tabs[i].$2,
+                                            selected: i == index,
+                                            wide: wide,
+                                            shortcut: 'Ctrl+${i + 1}',
+                                            color: Color.lerp(
+                                              c.muted,
+                                              palette.onPrimary,
+                                              (1 - (position - i).abs()).clamp(
+                                                0,
+                                                1,
+                                              ),
+                                            )!,
+                                            onTap: () => go(i),
                                           ),
-                                        ),
-                                      ),
-                                    ],
+                                          const SizedBox(height: 4),
+                                        ],
+                                      ],
+                                    ),
                                   ),
-                                ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 4),
-                          ],
+                          ),
                           const Spacer(),
                           Pressable(
                             onTap: () => go(0),
@@ -204,7 +216,10 @@ class _DesktopShellState extends State<DesktopShell> {
                               child: Row(
                                 children: [
                                   AnimatedContainer(
-                                    duration: Motion.medium,
+                                    duration: Motion.duration(
+                                      context,
+                                      Motion.medium,
+                                    ),
                                     width: 10,
                                     height: 10,
                                     decoration: BoxDecoration(
@@ -259,41 +274,29 @@ class _DesktopShellState extends State<DesktopShell> {
                           horizontal: wide ? 28 : 18,
                           vertical: 24,
                         ),
-                        child: IndexedStack(
+                        child: TabTransition(
+                          axis: Axis.vertical,
                           index: index,
-                          sizing: StackFit.expand,
                           children: [
-                            for (final (i, child) in <Widget>[
-                              _Dashboard(
-                                title: title,
-                                subtitle: subtitle,
-                                go: go,
+                            _Dashboard(
+                              title: title,
+                              subtitle: subtitle,
+                              go: go,
+                            ),
+                            DesktopProxies(
+                              active: index == 1,
+                              createRequest: newProxy,
+                            ),
+                            if (s.connectMode == ConnectMode.local)
+                              LocalProxyApps(
+                                onSettings: () => go(3, editPort: true),
+                              )
+                            else
+                              DesktopApps(
+                                active: index == 2,
+                                searchFocus: _appSearch,
                               ),
-                              DesktopProxies(
-                                active: index == 1,
-                                createRequest: newProxy,
-                              ),
-                              if (s.connectMode == ConnectMode.local)
-                                LocalProxyApps(onSettings: () => go(3))
-                              else
-                                DesktopApps(active: index == 2),
-                              const DesktopSettings(),
-                            ].indexed)
-                              TickerMode(
-                                enabled: index == i,
-                                child: AnimatedSlide(
-                                  duration: Motion.medium,
-                                  curve: Motion.curve,
-                                  offset: index == i
-                                      ? Offset.zero
-                                      : const Offset(0, .02),
-                                  child: AnimatedOpacity(
-                                    duration: Motion.medium,
-                                    opacity: index == i ? 1 : 0,
-                                    child: child,
-                                  ),
-                                ),
-                              ),
+                            DesktopSettings(portRequest: portRequest),
                           ],
                         ),
                       ),
@@ -307,6 +310,63 @@ class _DesktopShellState extends State<DesktopShell> {
       ),
     );
   }
+}
+
+class _TabButton extends StatelessWidget {
+  const _TabButton({
+    required this.name,
+    required this.icon,
+    required this.selected,
+    required this.wide,
+    required this.shortcut,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String name, shortcut;
+  final IconData icon;
+  final bool selected, wide;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    button: true,
+    child: Tooltip(
+      message: shortcut,
+      waitDuration: const Duration(milliseconds: 650),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        hoverColor: selected
+            ? Colors.transparent
+            : context.hopper.chip.withValues(alpha: .55),
+        child: Container(
+          height: 44,
+          padding: EdgeInsets.symmetric(horizontal: wide ? 16 : 10),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: color),
+              SizedBox(width: wide ? 12 : 8),
+              Expanded(
+                child: Text(
+                  name,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: wide ? 15 : 14,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Dashboard extends StatelessWidget {
@@ -391,6 +451,7 @@ class _Dashboard extends StatelessWidget {
                         scale: 1.1,
                         child: PowerButton(
                           status: s.status,
+                          hasProxy: p != null,
                           onTap: () {
                             if (p == null) {
                               go(1, add: true);
@@ -402,7 +463,7 @@ class _Dashboard extends StatelessWidget {
                       ),
                       const SizedBox(height: 30),
                       AnimatedSwitcher(
-                        duration: Motion.medium,
+                        duration: Motion.duration(context, Motion.medium),
                         child: Text(
                           title,
                           key: ValueKey(title),
@@ -417,7 +478,9 @@ class _Dashboard extends StatelessWidget {
                       Text(
                         s.lastError ??
                             (s.status == ConnectionStatus.off
-                                ? 'Нажмите, чтобы подключиться'
+                                ? p == null
+                                      ? 'Нажмите, чтобы добавить первый прокси'
+                                      : 'Нажмите, чтобы подключиться'
                                 : subtitle),
                         textAlign: TextAlign.center,
                         maxLines: 5,

@@ -3,12 +3,11 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../widgets/icons.dart';
-
 import '../services/installed_apps.dart';
 import '../state/app_state.dart';
 import '../theme/hopper_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/icons.dart';
 
 class AppsScreen extends StatefulWidget {
   const AppsScreen({super.key, this.active = true});
@@ -133,12 +132,12 @@ class _AppsScreenState extends State<AppsScreen> with WidgetsBindingObserver {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
-          child: AnimatedSize(
-            duration: Motion.medium,
+          child: Motion.resize(
+            duration: Motion.duration(context, Motion.medium),
             curve: Motion.curve,
             alignment: Alignment.topLeft,
             child: AnimatedSwitcher(
-              duration: Motion.medium,
+              duration: Motion.duration(context, Motion.medium),
               layoutBuilder: (cur, prev) => Stack(
                 alignment: Alignment.topLeft,
                 children: [...prev, ?cur],
@@ -153,7 +152,7 @@ class _AppsScreenState extends State<AppsScreen> with WidgetsBindingObserver {
         ),
         Expanded(
           child: AnimatedSwitcher(
-            duration: Motion.slow,
+            duration: Motion.duration(context, Motion.slow),
             switchInCurve: Motion.emphasized,
             transitionBuilder: (child, a) => FadeTransition(
               opacity: a,
@@ -187,52 +186,18 @@ class _AppsScreenState extends State<AppsScreen> with WidgetsBindingObserver {
           child: Row(
             children: [
               Expanded(
-                child: Container(
+                child: AppSearchField(
                   key: const ValueKey('appSearchField'),
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: c.chip,
-                    borderRadius: BorderRadius.circular(HopperRadius.field),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        HopperIcons.magnifyingGlass,
-                        size: 20,
-                        color: c.muted,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _search,
-                          onChanged: (_) => setState(() {}),
-                          textInputAction: TextInputAction.search,
-                          style: TextStyle(
-                            fontSize: 15,
-                            color: scheme.onSurface,
-                          ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            filled: false,
-                            contentPadding: EdgeInsets.zero,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            hintText: 'Найти приложение',
-                            hintStyle: TextStyle(fontSize: 15, color: c.muted),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  controller: _search,
+                  hint: 'Найти приложение',
+                  onChanged: (_) => setState(() {}),
                 ),
               ),
               const SizedBox(width: 8),
               Pressable(
                 onTap: () => setState(() => _showSystem = !_showSystem),
                 child: AnimatedContainer(
-                  duration: Motion.medium,
+                  duration: Motion.duration(context, Motion.medium),
                   curve: Motion.curve,
                   height: 44,
                   padding: const EdgeInsets.symmetric(horizontal: 12),

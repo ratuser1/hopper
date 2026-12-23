@@ -119,7 +119,7 @@ class _AddProxyScreenState extends State<AddProxyScreen>
     });
     if (draft.error != null || !state.canRouteVia(draft, _viaId)) {
       HapticFeedback.heavyImpact();
-      _shake.forward(from: 0);
+      if (!MediaQuery.disableAnimationsOf(context)) _shake.forward(from: 0);
       showHopperToast(
         context,
         draft.error ??
@@ -233,7 +233,7 @@ class _AddProxyScreenState extends State<AddProxyScreen>
             Pressable(
               onTap: _paste,
               child: AnimatedContainer(
-                duration: Motion.medium,
+                duration: Motion.duration(context, Motion.medium),
                 curve: Motion.curve,
                 height: 52,
                 decoration: BoxDecoration(
@@ -243,7 +243,7 @@ class _AddProxyScreenState extends State<AddProxyScreen>
                 child: Semantics(
                   liveRegion: true,
                   child: AnimatedSwitcher(
-                    duration: Motion.medium,
+                    duration: Motion.duration(context, Motion.medium),
                     child: Row(
                       key: ValueKey(_pasted),
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -344,7 +344,7 @@ class _AddProxyScreenState extends State<AddProxyScreen>
                       ),
                       AnimatedRotation(
                         turns: _authOpen ? 0.5 : 0,
-                        duration: Motion.slow,
+                        duration: Motion.duration(context, Motion.slow),
                         curve: Motion.emphasized,
                         child: Icon(
                           HopperIcons.caretDown,
@@ -357,13 +357,13 @@ class _AddProxyScreenState extends State<AddProxyScreen>
                 ),
               ),
             ),
-          AnimatedSize(
-            duration: Motion.slow,
+          Motion.resize(
+            duration: Motion.duration(context, Motion.slow),
             curve: Motion.emphasized,
             alignment: Alignment.topCenter,
             child: AnimatedOpacity(
               opacity: _authOpen ? 1 : 0,
-              duration: Motion.medium,
+              duration: Motion.duration(context, Motion.medium),
               child: _authOpen
                   ? Padding(
                       padding: const EdgeInsets.only(top: 8),
