@@ -9,6 +9,7 @@ import '../theme/hopper_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/routes.dart';
 import 'add_proxy_screen.dart';
+import 'check_results.dart';
 
 class ProxiesScreen extends StatefulWidget {
   const ProxiesScreen({super.key, required this.active});
@@ -140,9 +141,11 @@ class _ProxiesScreenState extends State<ProxiesScreen>
                     ),
                   ),
                 ),
+                const CheckAllButton(),
+                const SizedBox(width: 8),
                 CircleButton(
                   icon: HopperIcons.arrowsClockwise,
-                  tooltip: 'Проверить все',
+                  tooltip: 'Измерить пинг всех прокси',
                   onTap: s.proxies.isEmpty ? null : () => _checkAll(s),
                   child: RotationTransition(
                     turns: _spin,
@@ -210,7 +213,7 @@ class _ProxiesScreenState extends State<ProxiesScreen>
                 child: Text(
                   s.proxies.isEmpty
                       ? 'Скопируйте ссылку вида socks5://адрес:порт — Hopper предложит её добавить.'
-                      : 'Нажмите на прокси, чтобы выбрать. Удерживайте, чтобы изменить.',
+                      : 'Нажмите на прокси, чтобы выбрать. Удерживайте, чтобы изменить. Глобус проверяет доступность сайтов.',
                   style: TextStyle(
                     fontSize: 13,
                     height: 18 / 13,
@@ -381,16 +384,19 @@ class _ProxyRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              AnimatedSwitcher(
-                duration: Motion.duration(context, Motion.medium),
-                transitionBuilder: (child, a) => FadeTransition(
-                  opacity: a,
-                  child: ScaleTransition(
-                    scale: Tween(begin: 0.8, end: 1.0).animate(a),
-                    child: child,
+              ProxyMetrics(
+                proxy: proxy,
+                ping: AnimatedSwitcher(
+                  duration: Motion.duration(context, Motion.medium),
+                  transitionBuilder: (child, a) => FadeTransition(
+                    opacity: a,
+                    child: ScaleTransition(
+                      scale: Tween(begin: 0.8, end: 1.0).animate(a),
+                      child: child,
+                    ),
                   ),
+                  child: pingWidget,
                 ),
-                child: pingWidget,
               ),
             ],
           ),

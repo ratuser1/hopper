@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hopper/models/availability.dart';
 import 'package:hopper/models/proxy.dart';
 import 'package:hopper/services/local_bridge.dart';
 
@@ -130,6 +131,39 @@ void main() {
     port: socks.port,
     username: 'user',
     password: pass,
+  );
+
+  test(
+    'site checks use authentication and every configured proxy hop',
+    () async {
+      final other = await _socks5();
+      addTearDown(other.close);
+      final next = socksProxy().copyWith(
+        id: 'last',
+        port: other.port,
+        viaId: () => 's',
+      );
+      final site = CheckTarget.parse('http://127.0.0.1:${target.port}/health')!;
+      const timeout = Duration(seconds: 3);
+      final ok = await checkThroughProxy([socksProxy(), next], site, timeout);
+      expect(ok.ok, true, reason: ok.message);
+      expect(ok.message, 'HTTP 200');
+      final tcp = await checkThroughProxy(
+        [socksProxy()],
+        CheckTarget.parse('127.0.0.1:${target.port}')!,
+        timeout,
+      );
+      expect(tcp.ok, true, reason: tcp.message);
+      expect(tcp.message, 'TCP');
+      for (final chain in [
+        [socksProxy(pass: 'wrong'), next],
+        [socksProxy(), next.copyWith(password: 'wrong')],
+      ]) {
+        final failure = await checkThroughProxy(chain, site, timeout);
+        expect(failure.ok, false);
+        expect(failure.message, contains('авторизации'));
+      }
+    },
   );
 
   test('SOCKS5 с логином: обычный http-запрос', () async {

@@ -5,11 +5,13 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/availability.dart';
 import '../models/proxy.dart';
 import '../services/connection_backend.dart';
 import '../services/local_bridge.dart';
 import '../services/ping.dart';
 import '../services/profile_store.dart';
+import 'availability_checks.dart';
 
 enum ConnectionStatus { off, connecting, on }
 
@@ -113,6 +115,21 @@ class AppState extends ChangeNotifier {
   bool _checkingAll = false;
   bool get checkingAll => _checkingAll;
 
+  late final availability = AvailabilityChecks(
+    _backend.checkTarget,
+    onFinished: _save,
+  );
+
+  void setChecks(CheckSettings value) =>
+      _set(() => availability.configure(value));
+
+  void checkSites({Proxy? proxy, bool draft = false}) {
+    availability.start({
+      for (final p in proxy == null ? _proxies : [proxy])
+        if (canRouteVia(p, p.viaId)) (draft ? '' : p.id): chainFor(p),
+    });
+  }
+
   Proxy? byId(String? id) {
     for (final p in _proxies) {
       if (p.id == id) return p;
@@ -167,6 +184,7 @@ class AppState extends ChangeNotifier {
       saved = p;
       _proxies[i] = p;
       _pings.remove(p.id);
+      availability.invalidate(p.id);
     }
     _save();
     notifyListeners();
@@ -190,6 +208,7 @@ class AppState extends ChangeNotifier {
         p.viaId == id ? p.copyWith(viaId: () => null) : p,
     ];
     _pings.remove(id);
+    availability.invalidate(id);
     if (_selectedId == id) {
       _selectedId = _proxies.isEmpty ? null : _proxies.first.id;
     }
@@ -401,6 +420,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    availability.dispose();
     ++_connectSeq;
     _retry?.cancel();
     _pendingProbe?.complete(null);
@@ -577,6 +597,10 @@ class AppState extends ChangeNotifier {
       _lanAccess = j['lan'] as bool? ?? false;
       _localPort = j['localPort'] as int? ?? 7890;
       _customExes = (j['customExes'] as List? ?? const []).cast<String>();
+      availability.configure(CheckSettings.fromJson(j['checks']));
+      if (!repairedIds) {
+        availability.restore(j['checkResults'], chainFor, _proxies);
+      }
       if (repairedIds ||
           (!_profiles.protected && _proxies.any((p) => p.hasAuth))) {
         _save();
@@ -608,6 +632,8 @@ class AppState extends ChangeNotifier {
       'lan': _lanAccess,
       'localPort': _localPort,
       'customExes': _customExes,
+      'checks': availability.settings.toJson(),
+      'checkResults': availability.snapshot(),
     });
     // Serialise writes: a slow OS key operation must not undo a newer edit.
     _saved = _saved

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/availability.dart';
 import '../models/proxy.dart';
 import '../state/app_state.dart' show ConnectMode, AppsMode, ConnectionStatus;
 import 'local_bridge.dart';
@@ -47,6 +48,11 @@ abstract class ConnectionBackend {
   }) async {}
   Future<String?> prepare(BackendOptions options) async => null;
   Future<String?> probe(List<Proxy> chain) => LocalBridge.probe(chain);
+  Future<CheckResult> checkTarget(
+    List<Proxy> chain,
+    CheckTarget target,
+    Duration timeout,
+  ) => checkThroughProxy(chain, target, timeout);
   void dispose() {}
 
   /// Трафик действительно идёт через прокси (а не только проверка).
@@ -156,6 +162,36 @@ class WindowsBackend extends ConnectionBackend {
   int? get listeningPort => _bridge?.running == true ? _bridge!.port : null;
 
   @override
+  Future<CheckResult> checkTarget(
+    List<Proxy> chain,
+    CheckTarget target,
+    Duration timeout,
+  ) {
+    final policy = _bridge?.policy;
+    if (policy != null &&
+        chain.isNotEmpty &&
+        InternetAddress.tryParse(chain.first.host) == null) {
+      // The Windows TUN can map DNS to synthetic IPs. Reuse the pre-TUN
+      // resolution only for the same upstream, never the active proxy itself.
+      final resolved = _activeChain?.first;
+      if (resolved == null ||
+          resolved.id != chain.first.id ||
+          _firstHost != chain.first.host) {
+        return Future.value(
+          const CheckResult(
+            CheckStatus.failed,
+            'Для проверки домена отключите TUN',
+          ),
+        );
+      }
+      chain = [chain.first.copyWith(host: resolved.host), ...chain.skip(1)];
+    }
+    return checkThroughProxy(chain, target, timeout, policy: policy);
+  }
+
+  String? _firstHost;
+
+  @override
   bool get routesTraffic => true;
   @override
   bool get perAppRouting => true;
@@ -221,6 +257,7 @@ class WindowsBackend extends ConnectionBackend {
         );
         _tun = tunnel;
         _bridge = LocalBridge(policy: policy);
+        _firstHost = chain.first.host;
         await _listen(resolved, options);
         final error = await tunnel.start(resolved, policy);
         if (error == null) _watch(resolved, options.reconnect);

@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hopper/models/availability.dart';
 import 'package:hopper/models/proxy.dart';
 import 'package:hopper/screens/add_proxy_screen.dart';
 import 'package:hopper/screens/apps_screen.dart';
+import 'package:hopper/screens/check_results.dart';
 import 'package:hopper/screens/desktop/desktop_shell.dart';
 import 'package:hopper/screens/home_screen.dart';
 import 'package:hopper/screens/proxies_screen.dart';
@@ -20,6 +22,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state_test.dart' show FakeBackend;
+
+class _SitesBackend extends FakeBackend {
+  final requests = <String>[];
+  @override
+  Future<CheckResult> checkTarget(
+    List<Proxy> chain,
+    CheckTarget target,
+    Duration timeout,
+  ) async {
+    requests.add('${chain.last.host} ${target.address}');
+    return target.name == 'YouTube'
+        ? const CheckResult(
+            CheckStatus.limited,
+            'Доступ ограничен · HTTP 403',
+            164,
+          )
+        : const CheckResult(CheckStatus.ok, 'HTTP 200', 97);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -46,6 +67,7 @@ void main() {
     Size size,
     Widget screen, {
     bool dark = false,
+    FakeBackend? backend,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -57,7 +79,7 @@ void main() {
         'selected': 'a',
       }),
     });
-    final state = await AppState.load(backend: FakeBackend());
+    final state = await AppState.load(backend: backend ?? FakeBackend());
     addTearDown(state.dispose);
     await tester.pumpWidget(
       AppScope(
@@ -70,6 +92,124 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 500));
   }
+
+  for (final desktop in [false, true]) {
+    testWidgets('manual checks, details and settings desktop=$desktop', (
+      tester,
+    ) async {
+      final backend = _SitesBackend();
+      await showScreen(
+        tester,
+        desktop ? const Size(860, 550) : const Size(320, 568),
+        desktop ? const DesktopShell() : const Shell(),
+        dark: desktop,
+        backend: backend,
+      );
+      await tester.tap(find.text('Прокси').first);
+      await tester.pumpAndSettle();
+      final globe = find.byType(CheckAllButton);
+      final s = AppScope.read(tester.element(globe));
+      expect(backend.requests, isEmpty);
+      await tester.tap(globe);
+      await tester.pumpAndSettle();
+      expect(backend.requests, [
+        'localhost https://web.telegram.org',
+        'localhost https://www.youtube.com',
+      ]);
+      expect(s.pingOf('a'), isNull);
+      expect(s.status, ConnectionStatus.off);
+      await tester.tap(find.text('1 из 2'));
+      await tester.pumpAndSettle();
+      expect(find.text('Telegram'), findsOneWidget);
+      expect(find.text('Доступ ограничен · HTTP 403'), findsOneWidget);
+      expect(find.text('Доступно 1 из 2'), findsOneWidget);
+      await tester.tap(find.text('Проверить ещё раз'));
+      await tester.pumpAndSettle();
+      expect(backend.requests, hasLength(4));
+      await tester.ensureVisible(find.text('Настроить адреса'));
+      await tester.tap(find.text('Настроить адреса'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Добавить адрес'));
+      await tester.tap(find.text('Добавить адрес'));
+      await tester.pumpAndSettle();
+      final address = find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          )
+          .last;
+      await tester.enterText(address, 'server.example:8080');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Сохранить'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(s.availability.settings.selected.last.tcp, isTrue);
+      await tester.ensureVisible(find.text('10 с'));
+      await tester.tap(find.text('10 с'));
+      await tester.pumpAndSettle();
+      expect(s.availability.settings.seconds, 10);
+      await tester.tap(find.text('Готово · выбрано 3'));
+      await tester.pumpAndSettle();
+      expect(backend.requests, hasLength(4));
+      final again = find.descendant(
+        of: find.byType(FilledButton),
+        matching: find.text('Проверить'),
+      );
+      await tester.tap(again);
+      await tester.pumpAndSettle();
+      expect(backend.requests.last, 'localhost tcp://server.example:8080');
+      expect(find.text('Доступно 2 из 3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(await s.flush(), isTrue);
+      final restored = await AppState.load(backend: FakeBackend());
+      addTearDown(restored.dispose);
+      expect(
+        restored.availability.settings.enabled,
+        s.availability.settings.enabled,
+      );
+      expect(restored.availability.settings.seconds, 10);
+      expect(restored.availability['a']?.summary, '2 из 3');
+      expect(
+        restored.availability['a']?.finishedAt,
+        s.availability['a']?.finishedAt,
+      );
+    });
+  }
+
+  testWidgets(
+    'an edited proxy can be tested without replacing its saved details',
+    (tester) async {
+      final backend = _SitesBackend();
+      await showScreen(
+        tester,
+        const Size(860, 550),
+        const DesktopShell(),
+        backend: backend,
+      );
+      await tester.tap(find.text('Прокси').first);
+      await tester.pumpAndSettle();
+      final host = find.descendant(
+        of: find.widgetWithText(HopperField, 'Адрес'),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(host, 'draft.invalid');
+      final s = AppScope.read(tester.element(host));
+      await tester.tap(
+        find.byTooltip('Проверить доступность через этот прокси'),
+      );
+      await tester.pumpAndSettle();
+      expect(backend.requests.first, 'draft.invalid https://web.telegram.org');
+      expect(s.selected?.host, 'localhost');
+      expect(s.availability['a'], isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(s.availability[''], isNull);
+      expect(tester.widget<TextField>(host).controller!.text, 'draft.invalid');
+    },
+  );
 
   for (final size in const [Size(860, 550), Size(1120, 720)]) {
     testWidgets('desktop navigation and editor $size', (tester) async {

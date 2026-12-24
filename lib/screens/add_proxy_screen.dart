@@ -11,6 +11,7 @@ import '../services/local_bridge.dart';
 import '../state/app_state.dart';
 import '../theme/hopper_theme.dart';
 import '../widgets/common.dart';
+import 'check_results.dart';
 
 class AddProxyScreen extends StatefulWidget {
   const AddProxyScreen({super.key, this.editing, this.onSaved, this.onDeleted});
@@ -492,6 +493,20 @@ class _AddProxyScreenState extends State<AddProxyScreen>
             ),
           ),
         ),
+        Tooltip(
+          message: 'Проверить доступность через этот прокси',
+          child: CircleButton(
+            icon: HopperIcons.globe,
+            tooltip: 'Проверить доступность через этот прокси',
+            onTap: () {
+              final p = _draft();
+              if (p == null) return;
+              FocusScope.of(context).unfocus();
+              showProxyCheck(context, p, desktop: _desktop);
+            },
+          ),
+        ),
+        if (_desktop || editing) const SizedBox(width: 8),
         if (_desktop && !editing)
           CircleButton(
             icon: HopperIcons.clipboardText,

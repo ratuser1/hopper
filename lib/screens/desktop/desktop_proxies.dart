@@ -8,6 +8,7 @@ import '../../theme/hopper_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
 import '../add_proxy_screen.dart';
+import '../check_results.dart';
 import '../settings_screen.dart';
 import 'desktop_widgets.dart';
 
@@ -92,6 +93,7 @@ class _DesktopProxiesState extends State<DesktopProxies>
         PopupMenuItem(value: 'connect', child: Text('Подключиться')),
         PopupMenuItem(value: 'edit', child: Text('Выбрать и изменить')),
         PopupMenuItem(value: 'check', child: Text('Проверить')),
+        PopupMenuItem(value: 'sites', child: Text('Проверить доступность')),
         PopupMenuItem(value: 'copy', child: Text('Копировать ссылку')),
       ],
     );
@@ -103,6 +105,8 @@ class _DesktopProxiesState extends State<DesktopProxies>
         _select(s, p);
       case 'check':
         await s.checkOne(p);
+      case 'sites':
+        await showProxyCheck(context, p, desktop: true);
       case 'copy':
         await SettingsScreen.copyProfiles(context, [p]);
     }
@@ -134,12 +138,17 @@ class _DesktopProxiesState extends State<DesktopProxies>
               DeskTitle(
                 'Прокси',
                 actions: [
+                  const SizedBox.square(
+                    dimension: 40,
+                    child: CheckAllButton(desktop: true),
+                  ),
+                  const SizedBox(width: 8),
                   Tooltip(
-                    message: 'Проверить все',
+                    message: 'Измерить пинг всех прокси',
                     child: SizedBox.square(
                       dimension: 40,
                       child: CircleButton(
-                        tooltip: 'Проверить все',
+                        tooltip: 'Измерить пинг всех прокси',
                         icon: HopperIcons.arrowsClockwise,
                         onTap: s.checkingAll || servers.isEmpty
                             ? null
@@ -219,7 +228,6 @@ class _DesktopProxiesState extends State<DesktopProxies>
                               cursor: SystemMouseCursors.click,
                               child: GestureDetector(
                                 onTap: () => _select(s, p),
-                                onDoubleTap: () => _select(s, p, connect: true),
                                 onSecondaryTapUp: (d) =>
                                     _menu(d.globalPosition, s, p),
                                 child: AnimatedContainer(
@@ -234,47 +242,67 @@ class _DesktopProxiesState extends State<DesktopProxies>
                                   ),
                                   child: Row(
                                     children: [
-                                      CheckMark(checked: selected, size: 20),
-                                      const SizedBox(width: 14),
                                       Expanded(
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              p.title,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: selected
-                                                    ? FontWeight.w800
-                                                    : FontWeight.w700,
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onDoubleTap: () =>
+                                              _select(s, p, connect: true),
+                                          child: Row(
+                                            children: [
+                                              CheckMark(
+                                                checked: selected,
+                                                size: 20,
                                               ),
-                                            ),
-                                            Text(
-                                              '${p.type.label} · ${p.address}',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: c.muted,
-                                                fontSize: 13,
+                                              const SizedBox(width: 14),
+                                              Expanded(
+                                                child: Column(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      p.title,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 15,
+                                                        fontWeight: selected
+                                                            ? FontWeight.w800
+                                                            : FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                    Text(
+                                                      '${p.type.label} · ${p.address}',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        color: c.muted,
+                                                        fontSize: 13,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(width: 6),
-                                      Text(
-                                        DesktopWindow.pingLabel(ping),
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: ping is PingFailed
-                                              ? c.warnText
-                                              : c.muted,
+                                      ProxyMetrics(
+                                        proxy: p,
+                                        desktop: true,
+                                        ping: Text(
+                                          DesktopWindow.pingLabel(ping),
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: ping is PingFailed
+                                                ? c.warnText
+                                                : c.muted,
+                                          ),
                                         ),
                                       ),
                                     ],

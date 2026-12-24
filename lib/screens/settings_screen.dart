@@ -9,6 +9,7 @@ import '../version.dart';
 import '../theme/hopper_theme.dart';
 import '../util/plural.dart';
 import '../widgets/common.dart';
+import 'check_settings.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -141,6 +142,12 @@ class SettingsScreen extends StatelessWidget {
                         subtitle: 'Показывать трафик в шторке',
                         value: s.speedInNotification,
                         onChanged: (v) => s.speedInNotification = v,
+                      ),
+                      _ActionRow(
+                        icon: HopperIcons.globe,
+                        title: 'Проверка доступности',
+                        subtitle: s.availability.settings.subtitle,
+                        onTap: () => showCheckSettings(context, desktop: false),
                       ),
                     ],
                   ),

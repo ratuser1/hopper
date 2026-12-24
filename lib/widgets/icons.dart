@@ -6,6 +6,11 @@
 import 'package:flutter/widgets.dart';
 
 abstract final class HopperIcons {
+  static const globe = IconData(
+    0xe288,
+    fontFamily: 'PhosphorBold',
+    fontPackage: 'phosphor_flutter',
+  );
   static const arrowLeft = IconData(
     0xe058,
     fontFamily: 'PhosphorBold',

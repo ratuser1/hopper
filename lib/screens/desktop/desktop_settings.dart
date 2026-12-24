@@ -8,7 +8,9 @@ import '../../state/app_state.dart';
 import '../../version.dart';
 import '../../theme/hopper_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/icons.dart';
 import '../settings_screen.dart';
+import '../check_settings.dart';
 import 'desktop_widgets.dart';
 
 class DesktopSettings extends StatefulWidget {
@@ -238,6 +240,55 @@ class _DesktopSettingsState extends State<DesktopSettings> {
                                 }
                                 s.lanAccess = v;
                               },
+                            ),
+                            InkWell(
+                              onTap: () =>
+                                  showCheckSettings(context, desktop: true),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      HopperIcons.globe,
+                                      size: 20,
+                                      color: c.muted,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            'Проверка доступности',
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          Text(
+                                            s.availability.settings.subtitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: c.muted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Icon(
+                                      HopperIcons.caretRight,
+                                      color: c.muted,
+                                      size: 17,
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
                         ),

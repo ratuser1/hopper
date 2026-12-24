@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../models/availability.dart';
 import '../models/proxy.dart';
 import 'tun_policy.dart';
 
 part 'udp_association.dart';
+part 'target_check.dart';
 
 /// Локальный прокси (HTTP и SOCKS5 на одном порту), который пересылает всё
 /// через выбранный сервер — SOCKS5 или HTTP, с логином, можно цепочкой.
@@ -247,10 +249,7 @@ class LocalBridge {
     final s = await _connect(chain.first.host, chain.first.port);
     final r = _Reader(s);
     try {
-      for (var i = 0; i < chain.length; i++) {
-        final next = i + 1 < chain.length ? chain[i + 1] : null;
-        await _hop(s, r, chain[i], next?.host ?? host, next?.port ?? port);
-      }
+      await _route(s.add, r, chain, host, port);
       return (s, r);
     } catch (_) {
       s.destroy();
@@ -258,16 +257,35 @@ class LocalBridge {
     }
   }
 
+  static Future<void> _route(
+    void Function(List<int>) send,
+    _Reader reader,
+    List<Proxy> chain,
+    String host,
+    int port,
+  ) async {
+    for (var i = 0; i < chain.length; i++) {
+      final next = i + 1 < chain.length ? chain[i + 1] : null;
+      await _hop(
+        send,
+        reader,
+        chain[i],
+        next?.host ?? host,
+        next?.port ?? port,
+      );
+    }
+  }
+
   /// Один прыжок: через прокси [p] (уже подключены к нему) — до host:port.
   static Future<void> _hop(
-    Socket s,
+    void Function(List<int>) send,
     _Reader r,
     Proxy p,
     String host,
     int port,
   ) async {
     if (p.type == ProxyType.socks5) {
-      await _socks5Auth(s, r, p);
+      await _socks5Auth(send, r, p);
       // Адрес отдаём доменным именем — DNS резолвит сервер.
       final ip = InternetAddress.tryParse(host);
       final addr = <int>[];
@@ -286,7 +304,7 @@ class LocalBridge {
           ..add(h.length)
           ..addAll(h);
       }
-      s.add([5, 1, 0, ...addr, port >> 8, port & 0xff]);
+      send([5, 1, 0, ...addr, port >> 8, port & 0xff]);
       final rep = await r.read(4);
       if (rep[0] != 5 || rep[2] != 0) {
         throw const SocketException('Неверный ответ SOCKS5');
@@ -304,7 +322,7 @@ class LocalBridge {
     } else {
       final auth = p.hasAuth ? 'Proxy-Authorization: ${_basic(p)}\r\n' : '';
       final target = host.contains(':') ? '[$host]:$port' : '$host:$port';
-      s.add(
+      send(
         ascii.encode('CONNECT $target HTTP/1.1\r\nHost: $target\r\n$auth\r\n'),
       );
       final head = ascii.decode(await r.readHead(), allowInvalid: true);
@@ -318,13 +336,17 @@ class LocalBridge {
     }
   }
 
-  static Future<void> _socks5Auth(Socket s, _Reader r, Proxy up) async {
-    s.add(up.hasAuth ? [5, 2, 0, 2] : [5, 1, 0]);
+  static Future<void> _socks5Auth(
+    void Function(List<int>) send,
+    _Reader r,
+    Proxy up,
+  ) async {
+    send(up.hasAuth ? [5, 2, 0, 2] : [5, 1, 0]);
     final m = await r.read(2);
     if (m[0] != 5) throw SocketException('${up.title}: это не SOCKS5-сервер');
     if (m[1] == 2 && up.hasAuth) {
       final u = utf8.encode(up.username), p = utf8.encode(up.password);
-      s.add([1, u.length, ...u, p.length, ...p]);
+      send([1, u.length, ...u, p.length, ...p]);
       final a = await r.read(2);
       if (a[0] != 1 || a[1] != 0) {
         throw const SocketException('Неверный логин или пароль');
@@ -355,7 +377,7 @@ class LocalBridge {
           ._dialTo(chain.sublist(0, chain.length - 1), last.host, last.port);
       s = sock;
       if (last.type == ProxyType.socks5) {
-        await _socks5Auth(sock, r, last);
+        await _socks5Auth(sock.add, r, last);
       } else {
         final auth = last.hasAuth
             ? 'Proxy-Authorization: ${_basic(last)}\r\n'
@@ -424,11 +446,13 @@ class LocalBridge {
 
 /// Читает из сокета порциями по требованию, потом отдаёт остаток в трубу.
 class _Reader {
-  _Reader(this._socket) {
-    _sub = _socket.listen(_onData, onError: _onError, onDone: _onDone);
+  _Reader(Socket socket) : this.from(socket, socket.destroy);
+
+  _Reader.from(Stream<Uint8List> bytes, this._destroy) {
+    _sub = bytes.listen(_onData, onError: _onError, onDone: _onDone);
   }
 
-  final Socket _socket;
+  final void Function() _destroy;
   late final StreamSubscription<Uint8List> _sub;
   final _buf = BytesBuilder(copy: false);
   Uint8List _bytes = Uint8List(0);
@@ -502,7 +526,7 @@ class _Reader {
   Future<void> waitForClose() async {
     if (_done || _error != null || _buf.isNotEmpty || _bytes.isNotEmpty) return;
     _sub.onData((_) {
-      _socket.destroy();
+      _destroy();
     });
     await _sub.asFuture<void>();
   }
@@ -511,7 +535,7 @@ class _Reader {
   void pipeTo(Socket dst, {void Function(int)? onBytes}) {
     void abort(Object _) {
       dst.destroy();
-      _socket.destroy();
+      _destroy();
     }
 
     if (_error != null) return abort(_error!);

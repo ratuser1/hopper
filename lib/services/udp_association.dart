@@ -92,7 +92,7 @@ class _UdpAssociation {
     }
     _control = control;
     final reader = _Reader(control);
-    await LocalBridge._socks5Auth(control, reader, proxy);
+    await LocalBridge._socks5Auth(control.add, reader, proxy);
     control.add([5, 3, 0, 1, 0, 0, 0, 0, 0, 0]);
     final reply = await reader.read(4);
     if (reply[0] != 5 || reply[1] != 0) {
