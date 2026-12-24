@@ -69,6 +69,36 @@ class AppState extends ChangeNotifier {
   List<Proxy> _proxies = [];
   List<Proxy> get proxies => List.unmodifiable(_proxies);
 
+  // Windows can return the same timestamp for an entire clipboard import.
+  // Reserve existing IDs first, then allocate one per row, even in one tick.
+  final _reservedIds = <String>{};
+  int _nextId = DateTime.now().microsecondsSinceEpoch;
+
+  String _allocateId() {
+    while (true) {
+      final id = (_nextId++).toRadixString(36);
+      if (_reservedIds.add(id)) return id;
+    }
+  }
+
+  bool _repairIds() {
+    for (final p in _proxies) {
+      _reservedIds.add(p.id);
+      if (p.viaId != null) _reservedIds.add(p.viaId!);
+    }
+    // byId and selected have always returned the first match. Leave its ID
+    // intact so selection and existing chain references keep their meaning.
+    final seen = <String>{};
+    var changed = false;
+    for (var i = 0; i < _proxies.length; i++) {
+      final p = _proxies[i];
+      if (p.id.isNotEmpty && seen.add(p.id)) continue;
+      _proxies[i] = p.copyWith(id: _allocateId());
+      changed = true;
+    }
+    return changed;
+  }
+
   String? _selectedId;
   Proxy? get selected {
     for (final p in _proxies) {
@@ -130,16 +160,7 @@ class AppState extends ChangeNotifier {
     final i = _proxies.indexWhere((e) => e.id == p.id);
     late Proxy saved;
     if (p.id.isEmpty || i < 0) {
-      saved = Proxy(
-        id: DateTime.now().microsecondsSinceEpoch.toRadixString(36),
-        type: p.type,
-        host: p.host,
-        port: p.port,
-        name: p.name,
-        username: p.username,
-        password: p.password,
-        viaId: p.viaId,
-      );
+      saved = p.copyWith(id: _allocateId());
       _proxies.add(saved);
       _selectedId ??= saved.id;
     } else {
@@ -537,6 +558,7 @@ class AppState extends ChangeNotifier {
       _proxies = (j['proxies'] as List? ?? const [])
           .map((e) => Proxy.fromJson((e as Map).cast<String, Object?>()))
           .toList();
+      final repairedIds = _repairIds();
       _selectedId = j['selected'] as String?;
       _selectedId = selected?.id;
       _appsMode = AppsMode.values.asNameMap()[j['appsMode']] ?? AppsMode.all;
@@ -555,7 +577,8 @@ class AppState extends ChangeNotifier {
       _lanAccess = j['lan'] as bool? ?? false;
       _localPort = j['localPort'] as int? ?? 7890;
       _customExes = (j['customExes'] as List? ?? const []).cast<String>();
-      if (!_profiles.protected && _proxies.any((p) => p.hasAuth)) {
+      if (repairedIds ||
+          (!_profiles.protected && _proxies.any((p) => p.hasAuth))) {
         _save();
         await flush();
       }

@@ -83,6 +83,7 @@ class Proxy {
   }
 
   Proxy copyWith({
+    String? id,
     ProxyType? type,
     String? host,
     int? port,
@@ -91,7 +92,7 @@ class Proxy {
     String? password,
     String? Function()? viaId,
   }) => Proxy(
-    id: id,
+    id: id ?? this.id,
     type: type ?? this.type,
     host: host ?? this.host,
     port: port ?? this.port,

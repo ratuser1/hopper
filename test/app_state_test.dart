@@ -85,6 +85,77 @@ void main() {
   });
   tearDown(() => state.dispose());
 
+  test('bulk import keeps every proxy independently selectable', () async {
+    final links = <String>[];
+    for (var i = 0; i < 12; i++) {
+      final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      listener.listen((s) => s.destroy());
+      addTearDown(listener.close);
+      links.add('http://127.0.0.1:${listener.port}#Test$i');
+    }
+    final batch = Proxy.parseAll(links.join('\n'));
+    expect(state.importAll(batch), 12);
+    expect(state.importAll(batch), 0);
+    expect(state.proxies.map((p) => p.id).toSet(), hasLength(14));
+    for (final p in state.proxies) {
+      state.select(p.id);
+      expect(state.selected, same(p));
+    }
+    expect(await state.flush(), isTrue);
+  });
+
+  test(
+    'repair duplicate IDs before ping, edit, selection and removal',
+    () async {
+      final live = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      live.listen((s) => s.destroy());
+      addTearDown(live.close);
+      final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final closedPort = closed.port;
+      await closed.close();
+      final rows = [
+        a.copyWith(port: closedPort, name: 'first'),
+        a.copyWith(port: live.port, name: 'second'),
+        b,
+      ];
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        ProfileStore.key,
+        jsonEncode({
+          'proxies': rows.map((p) => p.toJson()).toList(),
+          'selected': 'a',
+        }),
+      );
+      final fixed = await AppState.load(backend: backend);
+      addTearDown(fixed.dispose);
+      final second = fixed.proxies[1];
+      expect(second.id, isNot('a'));
+      expect(fixed.selected?.name, 'first');
+      expect(fixed.chainFor(fixed.byId('b')!).first.name, 'first');
+      expect(await fixed.flush(), isTrue);
+      final reloaded = await AppState.load(backend: FakeBackend());
+      addTearDown(reloaded.dispose);
+      expect(reloaded.proxies[1].id, second.id);
+      expect(reloaded.proxies[1].name, 'second');
+      await Future.wait([
+        fixed.checkOne(fixed.proxies.first),
+        fixed.checkOne(second),
+      ]);
+      expect(fixed.pingOf('a'), isA<PingFailed>());
+      expect(fixed.pingOf(second.id), isA<PingOk>());
+      fixed.select(second.id);
+      await fixed.connect();
+      expect(backend.calls, [second.id]);
+      await fixed.disconnect();
+      fixed.upsert(second.copyWith(name: 'edited'));
+      expect(fixed.proxies.first.name, 'first');
+      fixed.remove(second.id);
+      expect(fixed.proxies.map((p) => p.id), ['a', 'b']);
+      expect(fixed.byId('b')?.viaId, 'a');
+      await fixed.flush();
+    },
+  );
+
   test(
     'preferences keep the active session and coalesce rapid edits',
     () async {
