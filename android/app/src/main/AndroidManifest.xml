@@ -58,10 +58,17 @@
               android:resource="@style/NormalTheme"
               />
         </activity>
-        <!-- Keep the real activity available for the VPN notification and tile. -->
+        <!-- Android closes activities launched through a disabled alias.
+             Forward both icons so changing one never closes the Flutter UI. -->
+        <activity
+            android:name=".LauncherActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
         <activity-alias
             android:name=".LauncherLight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity=".LauncherActivity"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher">
@@ -72,7 +79,7 @@
         </activity-alias>
         <activity-alias
             android:name=".LauncherDark"
-            android:targetActivity=".MainActivity"
+            android:targetActivity=".LauncherActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_dark">
