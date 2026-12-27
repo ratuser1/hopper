@@ -90,7 +90,7 @@ abstract final class DesktopWindow {
           {
             'id': proxy.id,
             'title': proxy.title,
-            'selected': proxy.id == selected?.id,
+            'selected': identical(proxy, selected),
             'ping': pingLabel(state.pingOf(proxy.id)),
             'failed': state.pingOf(proxy.id) is PingFailed,
           },

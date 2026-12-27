@@ -377,27 +377,15 @@ class CheckMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.hopper;
-    return AnimatedSwitcher(
+    // Remove the previous mark immediately. An outgoing AnimatedSwitcher
+    // child would keep a second check visible while selection moves.
+    if (!checked) return Icon(HopperIcons.circle, size: size, color: c.off);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: .65, end: 1),
       duration: Motion.duration(context, Motion.medium),
-      switchInCurve: Motion.spring,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: (child, a) => ScaleTransition(
-        scale: Tween(begin: 0.4, end: 1.0).animate(a),
-        child: FadeTransition(opacity: a, child: child),
-      ),
-      child: checked
-          ? Icon(
-              HopperIcons.checkCircleFill,
-              key: const ValueKey(true),
-              size: size,
-              color: c.accentText,
-            )
-          : Icon(
-              HopperIcons.circle,
-              key: const ValueKey(false),
-              size: size,
-              color: c.off,
-            ),
+      curve: Motion.spring,
+      builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+      child: Icon(HopperIcons.checkCircleFill, size: size, color: c.accentText),
     );
   }
 }

@@ -125,7 +125,8 @@ class _DesktopProxiesState extends State<DesktopProxies>
               e.address == clip.address &&
               e.username == clip.username,
         );
-    final editing = _adding ? null : s.selected;
+    final current = s.selected;
+    final editing = _adding ? null : current;
     final servers = s.proxies;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -222,19 +223,16 @@ class _DesktopProxiesState extends State<DesktopProxies>
                               Container(height: 1, color: c.divider),
                           itemBuilder: (context, i) {
                             final p = servers[i];
-                            final selected = s.selected?.id == p.id;
+                            final selected = identical(current, p);
                             final ping = s.pingOf(p.id);
                             return MouseRegion(
+                              key: ValueKey(p.id),
                               cursor: SystemMouseCursors.click,
                               child: GestureDetector(
                                 onTap: () => _select(s, p),
                                 onSecondaryTapUp: (d) =>
                                     _menu(d.globalPosition, s, p),
-                                child: AnimatedContainer(
-                                  duration: Motion.duration(
-                                    context,
-                                    Motion.fast,
-                                  ),
+                                child: Container(
                                   height: 62,
                                   color: selected ? c.chip : c.card,
                                   padding: const EdgeInsets.symmetric(

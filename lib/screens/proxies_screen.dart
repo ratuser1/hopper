@@ -193,7 +193,7 @@ class _ProxiesScreenState extends State<ProxiesScreen>
                       _ProxyRow(
                         key: ValueKey(p.id),
                         proxy: p,
-                        selected: p.id == selected?.id,
+                        selected: identical(p, selected),
                         ping: s.pingOf(p.id),
                         onTap: () => s.select(p.id),
                         onLongPress: () => Navigator.of(

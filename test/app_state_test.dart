@@ -94,8 +94,17 @@ void main() {
       links.add('http://127.0.0.1:${listener.port}#Test$i');
     }
     final batch = Proxy.parseAll(links.join('\n'));
-    expect(state.importAll(batch), 12);
+    state.select(b.id);
+    final updates = <int>[];
+    state.addListener(() => updates.add(state.proxies.length));
+    expect(
+      state.importAll(batch.map((p) => p.copyWith(id: b.id)).toList()),
+      12,
+    );
     expect(state.importAll(batch), 0);
+    expect(updates, [14]);
+    expect(state.selected?.id, b.id);
+    expect(state.selected?.viaId, a.id);
     expect(state.proxies.map((p) => p.id).toSet(), hasLength(14));
     for (final p in state.proxies) {
       state.select(p.id);

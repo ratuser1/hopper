@@ -17,6 +17,7 @@ import 'package:hopper/services/desktop_window.dart';
 import 'package:hopper/state/app_state.dart';
 import 'package:hopper/theme/hopper_theme.dart';
 import 'package:hopper/widgets/common.dart';
+import 'package:hopper/widgets/icons.dart';
 import 'package:hopper/widgets/tab_transition.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -92,6 +93,81 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 500));
   }
+
+  testWidgets(
+    'Windows clipboard import shows one check, even during changes and after restart',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1120, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      SharedPreferences.setMockInitialValues({});
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final links = List.generate(
+        13,
+        (i) => 'socks5://127.0.0.1:${4100 + i}#Server',
+      ).join('\r\n');
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.getData') return {'text': links};
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      Future<AppState> launch() async {
+        final state = await AppState.load(backend: FakeBackend());
+        addTearDown(state.dispose);
+        await tester.pumpWidget(
+          AppScope(
+            state: state,
+            child: MaterialApp(
+              theme: HopperTheme.dark,
+              home: const DesktopShell(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return state;
+      }
+
+      Future<void> tapTab(String text) async {
+        await tester.tap(find.text(text).first);
+        await tester.pumpAndSettle();
+      }
+
+      final state = await launch();
+      await tapTab('Настройки');
+      await tester.ensureVisible(find.text('Импорт прокси'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Импорт прокси'));
+      await tester.pump();
+      expect(state.proxies, hasLength(13));
+      await tapTab('Прокси');
+      final ticks = find.byIcon(HopperIcons.checkCircleFill);
+      expect(ticks, findsOneWidget);
+      for (final i in [1, 2, 3, 4, 0, 2]) {
+        state.select(state.proxies[i].id);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 45));
+        expect(ticks, findsOneWidget);
+      }
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(await state.flush(), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      final restored = await launch();
+      await tapTab('Прокси');
+      expect(restored.selected?.id, state.selected!.id);
+      expect(ticks, findsOneWidget);
+      final snapshot = DesktopWindow.traySnapshot(restored, Brightness.dark);
+      final rows = (snapshot['proxies'] as List).cast<Map>();
+      expect(
+        rows.where((row) => row['selected'] == true).single['id'],
+        restored.proxies[2].id,
+      );
+    },
+  );
 
   for (final desktop in [false, true]) {
     testWidgets('manual checks, details and settings desktop=$desktop', (

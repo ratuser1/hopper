@@ -218,25 +218,39 @@ class AppState extends ChangeNotifier {
 
   /// Импорт списка ссылок. Дубликаты (тот же тип+адрес+логин) пропускаются.
   int importAll(List<Proxy> list) {
-    var added = 0;
+    // Imported IDs never identify existing rows. Publish the entire list and
+    // its selection together, including when a protected profile is saved.
+    final seen = {for (final p in _proxies) (p.type, p.address, p.username)};
+    final added = <Proxy>[];
     for (final p in list) {
-      final dup = _proxies.any(
-        (e) =>
-            e.type == p.type &&
-            e.address == p.address &&
-            e.username == p.username,
-      );
-      if (!dup) {
-        upsert(p);
-        added++;
-      }
+      final key = (p.type, p.address, p.username);
+      if (p.error != null || seen.contains(key)) continue;
+      final row = p.copyWith(id: _allocateId());
+      if (!canRouteVia(row, row.viaId)) continue;
+      seen.add(key);
+      added.add(row);
     }
-    return added;
+    if (added.isEmpty) return 0;
+    _proxies.addAll(added);
+    _selectedId ??= added.first.id;
+    for (final p in added) {
+      _pings[p.id] = const PingPending();
+    }
+    _save();
+    notifyListeners();
+    for (final p in added) {
+      unawaited(_finishPing(p));
+    }
+    return added.length;
   }
 
-  Future<void> checkOne(Proxy p) async {
+  Future<void> checkOne(Proxy p) {
     _pings[p.id] = const PingPending();
     notifyListeners();
+    return _finishPing(p);
+  }
+
+  Future<void> _finishPing(Proxy p) async {
     final r = await measure(p);
     if (_disposed || !identical(byId(p.id), p)) return;
     _pings[p.id] = r;
