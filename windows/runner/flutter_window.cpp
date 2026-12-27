@@ -10,7 +10,7 @@
 #include <string>
 
 #include "flutter/generated_plugin_registrant.h"
-#include "resource.h"
+#include "launcher_icon.h"
 #include "tray_popup.h"
 
 namespace {
@@ -69,7 +69,7 @@ bool FlutterWindow::TrayIcon(DWORD operation) {
   data.uID = 1;
   data.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
   data.uCallbackMessage = kTray;
-  data.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
+  data.hIcon = HopperIcon(dark_icon_, Scale(data.hWnd, 16));
   wcscpy_s(data.szTip, L"Hopper");
   return Shell_NotifyIcon(operation, &data) != FALSE;
 }
@@ -99,8 +99,27 @@ void FlutterWindow::ConfigureChannel() {
     const auto& method = call.method_name();
     if (method == "snapshot" && call.arguments()) {
       snapshot_ = *call.arguments();
+      if (const auto* data = std::get_if<flutter::EncodableMap>(&snapshot_)) {
+        const auto it = data->find(Value("darkIcon"));
+        const auto* dark = it == data->end() ? nullptr : std::get_if<bool>(&it->second);
+        if (dark && (!ready_ || *dark != dark_icon_)) {
+          dark_icon_ = *dark;
+          SendMessage(w, WM_SETICON, ICON_SMALL,
+                      reinterpret_cast<LPARAM>(HopperIcon(dark_icon_, Scale(w, 16))));
+          SendMessage(w, WM_SETICON, ICON_BIG,
+                      reinterpret_cast<LPARAM>(HopperIcon(dark_icon_, Scale(w, 32))));
+          if (tray_available_) TrayIcon(NIM_MODIFY);
+          if (ready_) DesktopShortcut(dark_icon_, false);
+        }
+      }
       ready_ = true;
       if (popup_) popup_->Sync();
+    } else if (method == "createShortcut") {
+      const auto status = DesktopShortcut(dark_icon_, true);
+      if (status != ShortcutResult::ok) {
+        result->Error(status == ShortcutResult::conflict ? "conflict" : "shortcut");
+        return;
+      }
     } else if (method == "drag") {
       ReleaseCapture();
       PostMessage(w, WM_NCLBUTTONDOWN, HTCAPTION, GetMessagePos());

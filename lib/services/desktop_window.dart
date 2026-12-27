@@ -71,6 +71,7 @@ abstract final class DesktopWindow {
         ? 'Прокси · ${state.localEndpoint}'
         : '${selected.title} · ${state.connectMode.label}';
     return {
+      'darkIcon': state.darkIcon,
       'title': statusLabel(state.status),
       'detail': state.lastError ?? detail,
       'error': state.lastError != null,

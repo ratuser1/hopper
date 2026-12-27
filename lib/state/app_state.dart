@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -58,6 +59,14 @@ class AppState extends ChangeNotifier {
     );
     s._backend.onStatus = s._externalStatus;
     await s._restore();
+    if (Platform.isAndroid) {
+      // Android owns the enabled launcher component across app restarts.
+      try {
+        s._darkIcon = await _iconChannel.invokeMethod<bool>('isDark') ?? false;
+      } on PlatformException {
+        // Keep the last saved value if PackageManager is unavailable.
+      }
+    }
     try {
       await s._backend.recover();
     } catch (e) {
@@ -571,10 +580,21 @@ class AppState extends ChangeNotifier {
     _set(() => _customExes = [..._customExes, path]);
   }
 
-  /// Пока по умолчанию светлая: тёмная тема ещё не вычитана по макетам.
   ThemeMode _themeMode = ThemeMode.light;
   ThemeMode get themeMode => _themeMode;
   set themeMode(ThemeMode m) => _set(() => _themeMode = m);
+
+  static const _iconChannel = MethodChannel('hopper/icon');
+  bool _darkIcon = false;
+  bool get darkIcon => _darkIcon;
+
+  Future<void> setDarkIcon(bool value) async {
+    if (value == _darkIcon) return;
+    if (Platform.isAndroid) {
+      await _iconChannel.invokeMethod<void>('setDark', value);
+    }
+    if (!_disposed) _set(() => _darkIcon = value);
+  }
 
   void _set(VoidCallback f) {
     f();
@@ -603,6 +623,7 @@ class AppState extends ChangeNotifier {
       _reconnect = j['reconnect'] as bool? ?? true;
       _speedInNotification = j['speed'] as bool? ?? true;
       _themeMode = ThemeMode.values.asNameMap()[j['theme']] ?? ThemeMode.light;
+      _darkIcon = j['darkIcon'] == true;
       _connectMode =
           ConnectMode.values.asNameMap()[j['connectMode']] ??
           ConnectMode.system;
@@ -640,6 +661,7 @@ class AppState extends ChangeNotifier {
       'reconnect': _reconnect,
       'speed': _speedInNotification,
       'theme': _themeMode.name,
+      'darkIcon': _darkIcon,
       'connectMode': _connectMode.name,
       'startWithSystem': _startWithSystem,
       'closeToTray': _closeToTray,

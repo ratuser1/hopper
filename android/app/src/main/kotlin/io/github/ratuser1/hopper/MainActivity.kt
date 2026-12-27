@@ -1,5 +1,6 @@
 package io.github.ratuser1.hopper
 
+import android.content.ComponentName
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.Intent
@@ -20,8 +21,54 @@ class MainActivity : FlutterActivity() {
     private var permission: MethodChannel.Result? = null
     private var vpnChannel: MethodChannel? = null
 
+    private fun launcher(dark: Boolean) =
+        ComponentName(packageName, packageName + if (dark) ".LauncherDark" else ".LauncherLight")
+
+    private fun setLauncherIcon(dark: Boolean) {
+        val pm = packageManager
+        val enable = launcher(dark)
+        val disable = launcher(!dark)
+        val on = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val off = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        val flags = PackageManager.DONT_KILL_APP
+        if (Build.VERSION.SDK_INT >= 33) {
+            pm.setComponentEnabledSettings(listOf(
+                PackageManager.ComponentEnabledSetting(enable, on, flags),
+                PackageManager.ComponentEnabledSetting(disable, off, flags),
+            ))
+        } else {
+            // Make the new launcher available before retiring the old one.
+            val previous = pm.getComponentEnabledSetting(enable)
+            pm.setComponentEnabledSetting(enable, on, flags)
+            try {
+                pm.setComponentEnabledSetting(disable, off, flags)
+            } catch (e: Exception) {
+                pm.setComponentEnabledSetting(enable, previous, flags)
+                throw e
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hopper/icon")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "isDark" -> result.success(
+                            packageManager.getComponentEnabledSetting(launcher(true)) ==
+                                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        )
+                        "setDark" -> {
+                            setLauncherIcon(call.arguments as Boolean)
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: Exception) {
+                    result.error("icon", "Не удалось изменить значок Hopper", null)
+                }
+            }
         val vpn = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hopper/vpn")
         vpnChannel = vpn
         HopperVpnService.events = vpn

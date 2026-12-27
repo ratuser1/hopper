@@ -170,6 +170,47 @@ void main() {
   );
 
   for (final desktop in [false, true]) {
+    testWidgets(
+      'launcher icon persists independently of theme desktop=$desktop',
+      (tester) async {
+        await showScreen(
+          tester,
+          desktop ? const Size(860, 550) : const Size(320, 568),
+          desktop ? const DesktopShell() : const SettingsScreen(),
+        );
+        if (desktop) {
+          await tester.tap(find.text('Настройки').first);
+          await tester.pumpAndSettle();
+        }
+        final dark = find.text('Тёмный');
+        await tester.scrollUntilVisible(
+          dark,
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(dark);
+        await tester.pumpAndSettle();
+        final s = AppScope.read(tester.element(dark));
+        expect(s.darkIcon, isFalse);
+        await tester.tap(dark);
+        await tester.pumpAndSettle();
+        expect(s.themeMode, ThemeMode.light);
+        expect(s.darkIcon, isTrue);
+        expect(await s.flush(), isTrue);
+        final next = await AppState.load(backend: FakeBackend());
+        addTearDown(next.dispose);
+        expect(next.darkIcon, isTrue);
+        expect(
+          DesktopWindow.traySnapshot(next, Brightness.light)['darkIcon'],
+          isTrue,
+        );
+        await tester.tap(find.text('Светлый'));
+        await tester.pumpAndSettle();
+        expect(s.darkIcon, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('manual checks, details and settings desktop=$desktop', (
       tester,
     ) async {

@@ -9,6 +9,7 @@ import '../../version.dart';
 import '../../theme/hopper_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/icons.dart';
+import '../../widgets/launcher_icon_picker.dart';
 import '../settings_screen.dart';
 import '../check_settings.dart';
 import 'desktop_widgets.dart';
@@ -60,6 +61,23 @@ class _DesktopSettingsState extends State<DesktopSettings> {
     }
     setState(() => invalid = false);
     AppScope.read(context).localPort = value;
+  }
+
+  Future<void> _createShortcut() async {
+    try {
+      await DesktopWindow.command('createShortcut');
+      if (mounted) {
+        showHopperToast(context, 'Ярлык Hopper на рабочем столе готов');
+      }
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      showHopperToast(
+        context,
+        e.code == 'conflict'
+            ? 'На рабочем столе уже есть другой ярлык Hopper'
+            : 'Не удалось создать ярлык на рабочем столе',
+      );
+    }
   }
 
   @override
@@ -188,6 +206,11 @@ class _DesktopSettingsState extends State<DesktopSettings> {
                           selected: s.themeMode,
                           onChanged: (m) => s.themeMode = m,
                         ),
+                      ),
+                      group('Значок Hopper', const LauncherIconPicker()),
+                      TextButton(
+                        onPressed: _createShortcut,
+                        child: const Text('Создать ярлык на рабочем столе'),
                       ),
                     ],
                   ),

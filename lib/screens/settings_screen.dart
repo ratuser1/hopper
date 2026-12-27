@@ -9,6 +9,7 @@ import '../version.dart';
 import '../theme/hopper_theme.dart';
 import '../util/plural.dart';
 import '../widgets/common.dart';
+import '../widgets/launcher_icon_picker.dart';
 import 'check_settings.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -164,6 +165,10 @@ class SettingsScreen extends StatelessWidget {
                     selected: s.themeMode,
                     onChanged: (m) => s.themeMode = m,
                   ),
+                  const SizedBox(height: 8),
+                  const SectionLabel('Значок Hopper'),
+                  const SizedBox(height: 8),
+                  const LauncherIconPicker(),
                   const SizedBox(height: 8),
                   const SectionLabel('Данные'),
                   const SizedBox(height: 8),

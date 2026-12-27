@@ -38,6 +38,7 @@ class FlutterWindow : public Win32Window {
   Value snapshot_;
   std::unique_ptr<TrayPopup> popup_;
   bool tray_available_ = false;
+  bool dark_icon_ = false;
   bool ready_ = false;
   void ConfigureChannel();
   void ShowTray();
