@@ -1,129 +1,161 @@
 #include "my_application.h"
 
-#include <flutter_linux/flutter_linux.h>
-
+#include <glib-unix.h>
+#include "desktop.h"
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
-  char** dart_entrypoint_arguments;
+  GtkWindow* window;
+  FlMethodChannel* channel;
+  FlMethodChannel* storage;
+  Tray* tray;
+  gboolean start_hidden;
+  gboolean dark;
+  gboolean ready;
+  guint sigterm;
+  guint sigint;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
-// Called when first Flutter frame received.
-static void first_frame_cb(MyApplication* self, FlView* view) {
-  gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+namespace {
+void send(MyApplication* self, const char* method) {
+  fl_method_channel_invoke_method(self->channel, method, nullptr, nullptr, nullptr, nullptr);
 }
 
-// Implements GApplication::activate.
-static void my_application_activate(GApplication* application) {
-  MyApplication* self = MY_APPLICATION(application);
-
-  GtkWindow* window =
-      GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
-  gtk_window_set_default_size(window, 1280, 720);
-
-  // If you want to use a header bar, uncomment the following lines.
-  // Header bars are commonly used in GNOME based desktop environments and
-  // allow additional widgets to be added to the title bar.
-  // See https://docs.gtk.org/gtk3/class.HeaderBar.html
-  // GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-  // gtk_widget_show(GTK_WIDGET(header_bar));
-  // gtk_header_bar_set_show_close_button(header_bar, TRUE);
-  // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-
-  gtk_window_set_title(window, "hopper");
-
-  g_autoptr(FlDartProject) project = fl_dart_project_new();
-  fl_dart_project_set_dart_entrypoint_arguments(
-      project, self->dart_entrypoint_arguments);
-
-  FlView* view = fl_view_new(project);
-  GdkRGBA background_color;
-  // Background defaults to black, override it here if necessary, e.g. #00000000
-  // for transparent.
-  gdk_rgba_parse(&background_color, "#000000");
-  fl_view_set_background_color(view, &background_color);
-  gtk_widget_show(GTK_WIDGET(view));
-  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
-
-  // Show the window when Flutter renders.
-  // Requires the view to be realized so we can start rendering.
-  g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
-                           self);
-  gtk_widget_realize(GTK_WIDGET(view));
-
-  fl_register_plugins(FL_PLUGIN_REGISTRY(view));
-
-  gtk_widget_grab_focus(GTK_WIDGET(view));
+gboolean request_quit(gpointer data) {
+  auto* self = MY_APPLICATION(data);
+  if (self->ready) send(self, "quit");
+  else g_application_quit(G_APPLICATION(self));
+  return G_SOURCE_CONTINUE;
 }
 
-// Implements GApplication::local_command_line.
-static gboolean my_application_local_command_line(GApplication* application,
-                                                  gchar*** arguments,
-                                                  int* exit_status) {
-  MyApplication* self = MY_APPLICATION(application);
-  // Strip out the first argument as it is the binary name.
-  self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
-
-  g_autoptr(GError) error = nullptr;
-  if (!g_application_register(application, nullptr, &error)) {
-    g_warning("Failed to register: %s", error->message);
-    *exit_status = 1;
-    return TRUE;
-  }
-
-  g_application_activate(application);
-  *exit_status = 0;
-
+gboolean close_window(GtkWidget*, GdkEvent*, gpointer data) {
+  auto* self = MY_APPLICATION(data);
+  if (!self->ready) return FALSE;
+  send(self, "close");
   return TRUE;
 }
 
-// Implements GApplication::startup.
-static void my_application_startup(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application startup.
-
-  G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
+void window_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
+  auto* self = MY_APPLICATION(data);
+  const std::string method = fl_method_call_get_name(call);
+  FlValue* args = fl_method_call_get_args(call);
+  g_autoptr(FlValue) result = nullptr;
+  if (method == "snapshot") {
+    const bool dark = fl_value_get_bool(fl_value_lookup_string(args, "darkIcon"));
+    const auto icon = icon_path(dark);
+    if (!self->ready || dark != self->dark) {
+      gtk_window_set_icon_from_file(self->window, icon.c_str(), nullptr);
+      if (self->ready) {
+        update_entry(Entry::desktop, dark, false);
+        update_entry(Entry::autostart, dark, false);
+      }
+      self->dark = dark;
+    }
+    self->tray->update(args, icon);
+    self->ready = TRUE;
+  } else if (method == "show") {
+    gtk_window_present(self->window);
+  } else if (method == "hide") {
+    const bool can_hide = self->tray->available();
+    if (can_hide) gtk_widget_hide(GTK_WIDGET(self->window));
+    result = fl_value_new_bool(can_hide);
+  } else if (method == "quit") {
+    fl_method_call_respond_success(call, nullptr, nullptr);
+    g_application_quit(G_APPLICATION(self));
+    return;
+  } else if (method == "createShortcut" || method == "autostart") {
+    const bool startup = method == "autostart";
+    const bool remove = startup && !fl_value_get_bool(args);
+    const auto status = update_entry(startup ? Entry::autostart : Entry::desktop,
+                                     self->dark, !remove, remove);
+    if (status != EntryResult::ok) {
+      fl_method_call_respond_error(call, status == EntryResult::conflict ? "conflict" : "shortcut",
+                                   nullptr, nullptr, nullptr);
+      return;
+    }
+  } else {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  fl_method_call_respond_success(call, result, nullptr);
 }
 
-// Implements GApplication::shutdown.
-static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
+void first_frame(FlView*, gpointer data) {
+  auto* self = MY_APPLICATION(data);
+  if (!self->start_hidden || !self->tray->available())
+    gtk_widget_show(GTK_WIDGET(self->window));
+}
 
-  // Perform any actions required at application shutdown.
+void activate(GApplication* application) {
+  auto* self = MY_APPLICATION(application);
+  if (self->window) {
+    gtk_window_present(self->window);
+    return;
+  }
+  self->window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(self)));
+  gtk_window_set_title(self->window, "Hopper");
+  gtk_window_set_default_size(self->window, 1120, 720);
+  gtk_widget_set_size_request(GTK_WIDGET(self->window), 860, 510);
+  g_signal_connect(self->window, "delete-event", G_CALLBACK(close_window), self);
 
+  g_autoptr(FlDartProject) project = fl_dart_project_new();
+  auto* view = fl_view_new(project);
+  gtk_widget_show(GTK_WIDGET(view));
+  gtk_container_add(GTK_CONTAINER(self->window), GTK_WIDGET(view));
+  g_signal_connect(view, "first-frame", G_CALLBACK(first_frame), self);
+  gtk_widget_realize(GTK_WIDGET(view));
+  auto* messenger = fl_engine_get_binary_messenger(fl_view_get_engine(view));
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->storage = fl_method_channel_new(messenger, "hopper/storage", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->storage, profile_call, nullptr, nullptr);
+  self->channel = fl_method_channel_new(messenger, "hopper/window", FL_METHOD_CODEC(codec));
+  self->tray = new Tray(self->window, self->channel);
+  fl_method_channel_set_method_call_handler(self->channel, window_call, self, nullptr);
+  self->sigterm = g_unix_signal_add(SIGTERM, request_quit, self);
+  self->sigint = g_unix_signal_add(SIGINT, request_quit, self);
+  fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  gtk_widget_grab_focus(GTK_WIDGET(view));
+}
+
+void shutdown_app(GApplication* application) {
+  auto* self = MY_APPLICATION(application);
+  if (self->sigint) g_source_remove(self->sigint);
+  if (self->sigterm) g_source_remove(self->sigterm);
+  delete self->tray;
+  g_clear_object(&self->storage);
+  g_clear_object(&self->channel);
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 
-// Implements GObject::dispose.
-static void my_application_dispose(GObject* object) {
-  MyApplication* self = MY_APPLICATION(object);
-  g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
-  G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
+gboolean command_line(GApplication* application, gchar*** args, int* status) {
+  auto* self = MY_APPLICATION(application);
+  self->start_hidden = g_strv_contains(*args, "--tray");
+  g_autoptr(GError) error = nullptr;
+  if (!g_application_register(application, nullptr, &error)) {
+    g_warning("Hopper: %s", error->message);
+    *status = 1;
+    return TRUE;
+  }
+  g_application_activate(application);
+  *status = 0;
+  return TRUE;
 }
+}  // namespace
 
 static void my_application_class_init(MyApplicationClass* klass) {
-  G_APPLICATION_CLASS(klass)->activate = my_application_activate;
-  G_APPLICATION_CLASS(klass)->local_command_line =
-      my_application_local_command_line;
-  G_APPLICATION_CLASS(klass)->startup = my_application_startup;
-  G_APPLICATION_CLASS(klass)->shutdown = my_application_shutdown;
-  G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
+  G_APPLICATION_CLASS(klass)->activate = activate;
+  G_APPLICATION_CLASS(klass)->local_command_line = command_line;
+  G_APPLICATION_CLASS(klass)->shutdown = shutdown_app;
 }
 
-static void my_application_init(MyApplication* self) {}
+static void my_application_init(MyApplication*) {}
 
 MyApplication* my_application_new() {
-  // Set the program name to the application ID, which helps various systems
-  // like GTK and desktop environments map this running application to its
-  // corresponding .desktop file. This ensures better integration by allowing
-  // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
-
+  g_set_application_name("Hopper");
   return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     "application-id", APPLICATION_ID, nullptr));
 }

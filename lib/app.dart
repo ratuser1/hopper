@@ -21,10 +21,13 @@ class HopperApp extends StatefulWidget {
 class _HopperAppState extends State<HopperApp> {
   AppState get state => widget.state;
 
-  // Закрываем окно (Windows) — сначала возвращаем системный прокси как был.
+  // Restore desktop proxy settings before the native window goes away.
   late final _lifecycle = AppLifecycleListener(
     onExitRequested: () async {
-      if (Platform.isWindows) await state.disconnect();
+      if (Platform.isWindows || Platform.isLinux) {
+        await state.disconnect();
+        await state.flush();
+      }
       return AppExitResponse.exit;
     },
   );
@@ -75,7 +78,9 @@ class _HopperAppState extends State<HopperApp> {
               child: child!,
             );
           },
-          home: Platform.isWindows ? const DesktopShell() : const Shell(),
+          home: Platform.isWindows || Platform.isLinux
+              ? const DesktopShell()
+              : const Shell(),
         ),
       ),
     );

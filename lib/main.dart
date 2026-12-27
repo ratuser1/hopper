@@ -15,7 +15,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final state = await AppState.load();
-  if (Platform.isWindows) await DesktopWindow.attach(state);
+  if (Platform.isWindows || Platform.isLinux) await DesktopWindow.attach(state);
   runApp(HopperApp(state: state));
 }
 

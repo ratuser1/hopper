@@ -51,6 +51,16 @@ class AppState extends ChangeNotifier {
   /// Выбор приложений работает (Android — да; Windows — только в TUN).
   bool get perAppRouting => _backend.perAppRouting;
 
+  bool get linuxDesktop => _backend is LinuxBackend;
+
+  List<ConnectMode> get desktopModes => switch (_backend) {
+    LinuxBackend(:final system) => [
+      if (system.available) ConnectMode.system,
+      ConnectMode.local,
+    ],
+    _ => ConnectMode.values,
+  };
+
   static Future<AppState> load({ConnectionBackend? backend}) async {
     final prefs = await SharedPreferences.getInstance();
     final s = AppState._(
@@ -59,6 +69,9 @@ class AppState extends ChangeNotifier {
     );
     s._backend.onStatus = s._externalStatus;
     await s._restore();
+    if (!s.desktopModes.contains(s.connectMode)) {
+      s._connectMode = ConnectMode.local;
+    }
     if (Platform.isAndroid) {
       // Android owns the enabled launcher component across app restarts.
       try {
@@ -308,7 +321,9 @@ class AppState extends ChangeNotifier {
     if (_disposed || _busy) return;
     _status = status;
     _lastError = error;
-    if (Platform.isWindows && status == ConnectionStatus.off && error != null) {
+    if ((Platform.isWindows || Platform.isLinux) &&
+        status == ConnectionStatus.off &&
+        error != null) {
       // Release the previous listener, routes and WinINET settings even when
       // the user has disabled automatic recovery.
       _retry?.cancel();
@@ -379,7 +394,9 @@ class AppState extends ChangeNotifier {
     final chain = chainFor(p);
     await _queue(seq, () async {
       String? error;
-      final perApp = !Platform.isWindows || options.mode == ConnectMode.tun;
+      final perApp =
+          perAppRouting &&
+          (_backend is! DesktopBackend || options.mode == ConnectMode.tun);
       if (options.appsMode == AppsMode.only && options.apps.isEmpty && perApp) {
         error = 'Выберите хотя бы одно приложение';
       } else if (!canRouteVia(p, p.viaId) ||
@@ -460,7 +477,9 @@ class AppState extends ChangeNotifier {
     _appsMode = m;
     _save();
     notifyListeners();
-    if (!Platform.isWindows || connectMode == ConnectMode.tun) _restartIfOn();
+    if (_backend is! DesktopBackend || connectMode == ConnectMode.tun) {
+      _restartIfOn();
+    }
   }
 
   Set<String> _pickedApps = {};
@@ -471,7 +490,7 @@ class AppState extends ChangeNotifier {
     _save();
     notifyListeners();
     if (appsMode != AppsMode.all &&
-        (!Platform.isWindows || connectMode == ConnectMode.tun)) {
+        (_backend is! DesktopBackend || connectMode == ConnectMode.tun)) {
       _restartIfOn();
     }
   }
@@ -538,7 +557,7 @@ class AppState extends ChangeNotifier {
   ConnectMode _connectMode = ConnectMode.system;
   ConnectMode get connectMode => _connectMode;
   set connectMode(ConnectMode m) {
-    if (m == _connectMode) return;
+    if (m == _connectMode || !desktopModes.contains(m)) return;
     _set(() => _connectMode = m);
     _restartIfOn();
   }

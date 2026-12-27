@@ -10,6 +10,7 @@ import '../models/availability.dart';
 import '../models/proxy.dart';
 import '../state/app_state.dart' show ConnectMode, AppsMode, ConnectionStatus;
 import 'local_bridge.dart';
+import 'linux_system_proxy.dart';
 import 'windows_system_proxy.dart';
 import 'windows_tun.dart';
 
@@ -36,6 +37,8 @@ abstract class ConnectionBackend {
   static ConnectionBackend forPlatform(SharedPreferences prefs) =>
       Platform.isWindows
       ? WindowsBackend(prefs)
+      : Platform.isLinux
+      ? LinuxBackend(prefs)
       : Platform.isAndroid
       ? _AndroidBackend()
       : _UnsupportedBackend();
@@ -143,20 +146,75 @@ class _AndroidBackend extends ConnectionBackend {
   void dispose() => _channel.setMethodCallHandler(null);
 }
 
-/// Windows always runs a mixed listener. System mode also configures WinINET,
-/// while TUN uses a second, private listener for packets from hev.
-class WindowsBackend extends ConnectionBackend {
+class WindowsBackend extends DesktopBackend {
   WindowsBackend(this._prefs, {this.system = const WindowsSystemProxy()});
 
   final WindowsSystemProxy system;
 
   final SharedPreferences _prefs;
+  static const _backupKey = 'hopper.windows.proxyBackup';
+
+  @override
+  bool get perAppRouting => true;
+
+  @override
+  Future<String?> enableSystem(int port) async {
+    if (_prefs.containsKey(_backupKey)) return null;
+    final endpoint = '127.0.0.1:$port';
+    final saved = system.read();
+    final backedUp = await _prefs.setString(
+      _backupKey,
+      jsonEncode({...saved, 'installed': endpoint}),
+    );
+    if (!backedUp) return 'Не удалось сохранить текущие настройки Windows';
+    system.enable(endpoint);
+    return null;
+  }
+
+  @override
+  Future<void> recover() async {
+    final raw = _prefs.getString(_backupKey);
+    if (raw == null) return;
+    final saved = jsonDecode(raw) as Map<String, Object?>;
+    final installed = saved['installed'];
+    final current = system.read();
+    // A proxy chosen by the user or another program takes precedence.
+    if (installed == null || current['server'] == installed) {
+      system.restore({
+        ...saved,
+        if (installed != null && current['enable'] == 0) 'enable': 0,
+      });
+    }
+    await _prefs.remove(_backupKey);
+  }
+}
+
+class LinuxBackend extends DesktopBackend {
+  LinuxBackend(SharedPreferences prefs, {LinuxSystemProxy? system})
+    : system = system ?? LinuxSystemProxy(prefs);
+
+  final LinuxSystemProxy system;
+
+  @override
+  bool get perAppRouting => false;
+
+  @override
+  Future<void> recover() => system.restore();
+
+  @override
+  Future<String?> enableSystem(int port) => system.enable(port);
+}
+
+/// Both desktop platforms run the same mixed HTTP/SOCKS5 listener.
+/// Only Windows has an additional private TUN listener.
+abstract class DesktopBackend extends ConnectionBackend {
+  Future<String?> enableSystem(int port);
+
   LocalBridge? _bridge;
   WindowsTun? _tun;
   BackendOptions? _options;
   Timer? _checkNetwork;
   List<Proxy>? _activeChain;
-  static const _backupKey = 'hopper.windows.proxyBackup';
 
   @override
   int? get listeningPort => _bridge?.running == true ? _bridge!.port : null;
@@ -194,29 +252,12 @@ class WindowsBackend extends ConnectionBackend {
   @override
   bool get routesTraffic => true;
   @override
-  bool get perAppRouting => true;
-
-  @override
-  Future<void> recover() async {
-    final raw = _prefs.getString(_backupKey);
-    if (raw == null) return;
-    final saved = jsonDecode(raw) as Map<String, Object?>;
-    final installed = saved['installed'];
-    final current = system.read();
-    // A proxy chosen by the user or another program takes precedence.
-    if (installed == null || current['server'] == installed) {
-      system.restore({
-        ...saved,
-        if (installed != null && current['enable'] == 0) 'enable': 0,
-      });
-    }
-    await _prefs.remove(_backupKey);
-  }
-
-  @override
   Future<String?> prepare(BackendOptions options) async {
+    if (options.mode == ConnectMode.tun && !perAppRouting) {
+      return 'TUN недоступен на этой платформе';
+    }
     if (_tun != null) await stop();
-    // Release WinINET before a potentially slow probe, keeping the socket.
+    // Restore system settings before a potentially slow probe, keeping the socket.
     await _detachForLocalMode(options);
     if (options.mode == ConnectMode.tun && !WindowsTun.isAdmin) {
       return 'Для TUN запустите Hopper от имени администратора.';
@@ -226,14 +267,16 @@ class WindowsBackend extends ConnectionBackend {
 
   Future<void> _detachForLocalMode(BackendOptions options) async {
     if (options.mode == ConnectMode.local &&
-        _options?.mode == ConnectMode.system &&
-        _prefs.containsKey(_backupKey)) {
+        _options?.mode == ConnectMode.system) {
       await recover();
     }
   }
 
   @override
   Future<String?> start(List<Proxy> chain, BackendOptions options) async {
+    if (options.mode == ConnectMode.tun && !perAppRouting) {
+      return 'TUN недоступен на этой платформе';
+    }
     _checkNetwork?.cancel();
     final reuse =
         options.mode != ConnectMode.tun &&
@@ -269,16 +312,9 @@ class WindowsBackend extends ConnectionBackend {
       } else if (!listEquals(_activeChain, chain)) {
         _bridge!.switchTo(chain);
       }
-      if (options.mode == ConnectMode.system &&
-          !_prefs.containsKey(_backupKey)) {
-        final endpoint = '127.0.0.1:${_bridge!.port}';
-        final saved = system.read();
-        final backedUp = await _prefs.setString(
-          _backupKey,
-          jsonEncode({...saved, 'installed': endpoint}),
-        );
-        if (!backedUp) return 'Не удалось сохранить текущие настройки Windows';
-        system.enable(endpoint);
+      if (options.mode == ConnectMode.system) {
+        final error = await enableSystem(_bridge!.port);
+        if (error != null) return error;
       }
       _watch(chain, options.reconnect);
       return null;

@@ -161,19 +161,28 @@ class _DesktopSettingsState extends State<DesktopSettings> {
                           children: [
                             row(
                               'Запускать вместе с системой',
-                              'Hopper стартует свёрнутым в трей',
+                              s.linuxDesktop
+                                  ? 'При входе в графический сеанс'
+                                  : 'Hopper стартует свёрнутым в трей',
                               s.startWithSystem,
-                              (v) {
+                              (v) async {
                                 try {
-                                  WindowsAutostart.set(
-                                    v,
-                                    DesktopWindow.executable,
-                                  );
+                                  if (s.linuxDesktop) {
+                                    await DesktopWindow.channel
+                                        .invokeMethod<void>('autostart', v);
+                                  } else {
+                                    WindowsAutostart.set(
+                                      v,
+                                      DesktopWindow.executable,
+                                    );
+                                  }
+                                  if (!mounted) return;
                                   s.startWithSystem = v;
                                 } catch (_) {
+                                  if (!context.mounted) return;
                                   showHopperToast(
                                     context,
-                                    'Windows не разрешила изменить автозапуск',
+                                    'Не удалось изменить автозапуск',
                                   );
                                 }
                               },
@@ -186,7 +195,9 @@ class _DesktopSettingsState extends State<DesktopSettings> {
                             ),
                             row(
                               'Закрывать в трей',
-                              'Крестик не завершает программу',
+                              s.linuxDesktop
+                                  ? 'Если рабочий стол поддерживает трей'
+                                  : 'Крестик не завершает программу',
                               s.closeToTray,
                               (v) => s.closeToTray = v,
                             ),

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/windows_programs.dart';
@@ -71,15 +72,83 @@ class LocalProxyApps extends StatelessWidget {
         Text(
           'Включите Hopper на главной, затем откройте настройки прокси в нужной программе. '
           'Если адрес и порт вводятся отдельно, укажите 127.0.0.1 и ${s.effectiveLocalPort}. '
-          'Остальные программы продолжат работать как раньше.',
+          '${s.connectMode == ConnectMode.system ? 'В режиме «Системный» Hopper также настраивает прокси GNOME.' : 'Остальные программы продолжат работать как раньше.'}',
           style: TextStyle(color: c.muted, height: 1.45, fontSize: 14),
         ),
         const SizedBox(height: 20),
-        DeskNote(
-          text: 'Для автоматического выбора программ нужен режим TUN и права администратора.',
-          action: 'Перейти на TUN',
-          icon: HopperIcons.info,
-          onTap: () => s.connectMode = ConnectMode.tun,
+        if (s.linuxDesktop)
+          _TerminalProxy(address: address)
+        else
+          DeskNote(
+            text: 'Для автоматического выбора программ нужен режим TUN и права администратора.',
+            action: 'Перейти на TUN',
+            icon: HopperIcons.info,
+            onTap: () => s.connectMode = ConnectMode.tun,
+          ),
+      ],
+    );
+  }
+}
+
+class _TerminalProxy extends StatelessWidget {
+  const _TerminalProxy({required this.address});
+  final String address;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hopper;
+    final command =
+        'export http_proxy=http://$address https_proxy=http://$address '
+        'all_proxy=socks5h://$address no_proxy=localhost,127.0.0.1,::1';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionLabel('В терминале'),
+        const SizedBox(height: 8),
+        GroupCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SelectableText(
+                    command,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: DeskButton('Скопировать команду', () async {
+                      try {
+                        await Clipboard.setData(ClipboardData(text: command));
+                        if (context.mounted) {
+                          showHopperToast(context, 'Команда скопирована');
+                        }
+                      } on PlatformException {
+                        if (context.mounted) {
+                          showHopperToast(
+                            context,
+                            'Не удалось скопировать команду',
+                          );
+                        }
+                      }
+                    }, icon: HopperIcons.copy),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Выполните команду в новом окне терминала и запускайте программы оттуда. '
+          'Это работает для программ, которые учитывают переменные прокси. '
+          'Чтобы вернуть прежние настройки, закройте это окно.',
+          style: TextStyle(color: c.muted, fontSize: 14, height: 1.45),
         ),
       ],
     );

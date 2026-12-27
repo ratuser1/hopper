@@ -86,7 +86,7 @@ class _DesktopShellState extends State<DesktopShell> {
           SingleActivator(numbers[i], control: true): () => go(i),
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
             go(1, add: true),
-        if (index == 2 && s.connectMode != ConnectMode.local)
+        if (index == 2 && s.perAppRouting && s.connectMode != ConnectMode.local)
           const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
               _appSearch.requestFocus(),
       },
@@ -96,41 +96,42 @@ class _DesktopShellState extends State<DesktopShell> {
           autofocus: true,
           child: Column(
             children: [
-              Material(
-                color: c.card,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onPanStart: (_) => DesktopWindow.command('drag'),
-                        onDoubleTap: () => DesktopWindow.command('maximize'),
-                        child: Container(
-                          height: 38,
-                          padding: const EdgeInsets.only(left: 18),
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'Hopper',
-                            style: TextStyle(
-                              color: c.muted,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
+              if (!s.linuxDesktop)
+                Material(
+                  color: c.card,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onPanStart: (_) => DesktopWindow.command('drag'),
+                          onDoubleTap: () => DesktopWindow.command('maximize'),
+                          child: Container(
+                            height: 38,
+                            padding: const EdgeInsets.only(left: 18),
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Hopper',
+                              style: TextStyle(
+                                color: c.muted,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    caption('Свернуть', HopperIcons.minus, 'minimize'),
-                    caption(
-                      'Развернуть или восстановить',
-                      HopperIcons.square,
-                      'maximize',
-                    ),
-                    caption('Закрыть', HopperIcons.x, 'close'),
-                  ],
+                      caption('Свернуть', HopperIcons.minus, 'minimize'),
+                      caption(
+                        'Развернуть или восстановить',
+                        HopperIcons.square,
+                        'maximize',
+                      ),
+                      caption('Закрыть', HopperIcons.x, 'close'),
+                    ],
+                  ),
                 ),
-              ),
-              Container(height: 1, color: c.line),
+              if (!s.linuxDesktop) Container(height: 1, color: c.line),
               Expanded(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -287,7 +288,8 @@ class _DesktopShellState extends State<DesktopShell> {
                               active: index == 1,
                               createRequest: newProxy,
                             ),
-                            if (s.connectMode == ConnectMode.local)
+                            if (!s.perAppRouting ||
+                                s.connectMode == ConnectMode.local)
                               LocalProxyApps(
                                 onSettings: () => go(3, editPort: true),
                               )
@@ -545,20 +547,31 @@ class _Dashboard extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 14),
-                        const SectionLabel('Режим'),
-                        const SizedBox(height: 10),
-                        Segmented<ConnectMode>(
-                          values: ConnectMode.values,
-                          labelOf: (m) => m.shortLabel,
-                          selected: s.connectMode,
-                          onChanged: (m) => s.connectMode = m,
-                          dense: true,
-                        ),
-                        const SizedBox(height: 12),
+                        if (s.desktopModes.length > 1) ...[
+                          const SectionLabel('Режим'),
+                          const SizedBox(height: 10),
+                          Segmented<ConnectMode>(
+                            values: s.desktopModes,
+                            labelOf: (m) => m.shortLabel,
+                            selected: s.connectMode,
+                            onChanged: (m) => s.connectMode = m,
+                            dense: true,
+                          ),
+                          const SizedBox(height: 12),
+                        ] else ...[
+                          DeskButton(
+                            'Настроить приложения',
+                            () => go(2),
+                            icon: HopperIcons.appWindow,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Text(
                             switch (s.connectMode) {
+                              ConnectMode.system when s.linuxDesktop => 'Прокси для программ, использующих сетевые настройки GNOME.',
+                              ConnectMode.local when s.linuxDesktop => 'Укажите адрес выше в настройках программы или скопируйте команду для терминала во вкладке «Приложения».',
                               ConnectMode.system => 'Браузеры и программы, использующие системный прокси. Без прав администратора.',
                               ConnectMode.tun => 'Весь трафик или выбранные программы через TUN. Нужны права администратора.',
                               ConnectMode.local => 'Укажите адрес выше в нужных программах. Hopper не меняет системный прокси Windows.',

@@ -21,7 +21,7 @@ class ProfileStore {
   Future<String?> read() async {
     final raw = _prefs.getString(key);
     if (raw == null || !raw.startsWith(prefix)) return raw;
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isLinux) {
       final result = await _channel.invokeMethod<String>('open', raw);
       if (result == null) throw StateError('Cannot open profile');
       return result;
@@ -35,7 +35,7 @@ class ProfileStore {
 
   Future<bool> save(String json, {required bool sensitive}) async {
     if (!sensitive) return _prefs.setString(key, json);
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isLinux) {
       final sealed = await _channel.invokeMethod<String>('seal', json);
       if (sealed == null || !sealed.startsWith(prefix)) return false;
       return _prefs.setString(key, sealed);
