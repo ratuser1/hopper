@@ -13,6 +13,7 @@ import '../../widgets/launcher_icon_picker.dart';
 import '../settings_screen.dart';
 import '../check_settings.dart';
 import 'desktop_widgets.dart';
+import 'desktop_updates.dart';
 
 class DesktopSettings extends StatefulWidget {
   const DesktopSettings({super.key, this.portRequest = 0});
@@ -204,6 +205,11 @@ class _DesktopSettingsState extends State<DesktopSettings> {
                           ],
                         ),
                       ),
+                      if (s.windowsUpdates case final updates?)
+                        group(
+                          'Обновления',
+                          WindowsUpdatePanel(updates: updates),
+                        ),
                       group(
                         'Оформление',
                         Segmented<ThemeMode>(

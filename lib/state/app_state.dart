@@ -12,6 +12,7 @@ import '../services/connection_backend.dart';
 import '../services/local_bridge.dart';
 import '../services/ping.dart';
 import '../services/profile_store.dart';
+import '../services/windows_updates.dart';
 import 'availability_checks.dart';
 
 enum ConnectionStatus { off, connecting, on }
@@ -53,6 +54,9 @@ class AppState extends ChangeNotifier {
 
   bool get linuxDesktop => _backend is LinuxBackend;
 
+  WindowsUpdates? _windowsUpdates;
+  WindowsUpdates? get windowsUpdates => _windowsUpdates;
+
   List<ConnectMode> get desktopModes => switch (_backend) {
     LinuxBackend(:final system) => [
       if (system.available) ConnectMode.system,
@@ -68,6 +72,9 @@ class AppState extends ChangeNotifier {
       backend ?? ConnectionBackend.forPlatform(prefs),
     );
     s._backend.onStatus = s._externalStatus;
+    if (Platform.isWindows && s._backend is WindowsBackend) {
+      s._windowsUpdates = WindowsUpdates(prefs);
+    }
     await s._restore();
     if (!s.desktopModes.contains(s.connectMode)) {
       s._connectMode = ConnectMode.local;
@@ -460,6 +467,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _windowsUpdates?.dispose();
     availability.dispose();
     ++_connectSeq;
     _retry?.cancel();

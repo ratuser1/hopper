@@ -13,6 +13,8 @@
 #include "launcher_icon.h"
 #include "tray_popup.h"
 
+bool OpenHopperUpdate(const std::string& path);
+
 namespace {
 
 constexpr UINT kTray = WM_APP + 1;
@@ -120,6 +122,12 @@ void FlutterWindow::ConfigureChannel() {
         result->Error(status == ShortcutResult::conflict ? "conflict" : "shortcut");
         return;
       }
+    } else if (method == "installUpdate" && call.arguments()) {
+      const auto* path = std::get_if<std::string>(call.arguments());
+      const bool launched = path && OpenHopperUpdate(*path);
+      result->Success(Value(launched));
+      if (launched) channel_->InvokeMethod("quit", nullptr);
+      return;
     } else if (method == "restartElevated") {
       // Only relaunch our own binary. Windows handles consent and cancellation.
       wchar_t exe[32768];

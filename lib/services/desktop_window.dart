@@ -31,6 +31,7 @@ abstract final class DesktopWindow {
 
   static Future<void> attach(AppState state) async {
     _canElevate = Platform.isWindows && !WindowsTun.isAdmin;
+    state.windowsUpdates?.schedule();
     final tray = _TrayUpdates(state);
     Future<void> quit() async {
       if (_quitting) return;

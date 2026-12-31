@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: Build just the Windows installer and portable ZIP
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,21 +20,19 @@ concurrency:
 jobs:
   build:
     name: ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.platform == 'Windows' && 'windows-2025' || 'ubuntu-24.04' }}
+    env:
+      HOPPER_ARTIFACT: >-
+        ${{ matrix.platform == 'Windows' && 'Hopper-Windows-x64.zip' ||
+            matrix.platform == 'Android' && 'Hopper-Android.apk' ||
+            'Hopper-Linux-x64.tar.gz' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: Windows
-            os: windows-2025
-            file: Hopper-Windows-x64.zip
-          - platform: Android
-            os: ubuntu-24.04
-            file: Hopper-Android.apk
-          - platform: Linux
-            os: ubuntu-24.04
-            file: Hopper-Linux-x64.tar.gz
+        platform: >-
+          ${{ fromJSON((inputs.windows_only || contains(github.event.head_commit.message, '[windows-only]'))
+              && '["Windows"]' || '["Windows","Android","Linux"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,6 +88,11 @@ jobs:
         shell: pwsh
         run: ./tool/Package-Hopper.ps1 -Platform ${{ matrix.platform }}
 
+      - name: Build Windows installer
+        if: matrix.platform == 'Windows'
+        shell: pwsh
+        run: ./tool/Build-WindowsInstaller.ps1
+
       # Only this step receives the key. Keep it out of Gradle and build caches.
       - name: Sign official Android build
         if: matrix.platform == 'Android' && github.repository == 'ratuser1/hopper' && github.ref == 'refs/heads/main'
@@ -130,10 +138,20 @@ jobs:
         shell: pwsh
         run: Get-Content build/dist/SHA256SUMS.txt | Add-Content $env:GITHUB_STEP_SUMMARY
 
-      - name: Upload ${{ matrix.file }}
+      - name: Upload ${{ env.HOPPER_ARTIFACT }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: build/dist/${{ matrix.file }}
+          path: build/dist/${{ env.HOPPER_ARTIFACT }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+      - name: Upload Windows installer
+        if: matrix.platform == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/dist/Hopper-Windows-x64-Setup.exe
           archive: false
           if-no-files-found: error
           retention-days: 7

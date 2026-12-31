@@ -203,6 +203,25 @@ class _DesktopShellState extends State<DesktopShell> {
                             ),
                           ),
                           const Spacer(),
+                          if (s.windowsUpdates case final updates?)
+                            ListenableBuilder(
+                              listenable: updates,
+                              builder: (context, _) {
+                                final release = updates.available;
+                                if (release == null) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: DeskButton(
+                                    'Версия ${release.version}',
+                                    () => go(3),
+                                    icon: HopperIcons.downloadSimple,
+                                    height: 38,
+                                  ),
+                                );
+                              },
+                            ),
                           Pressable(
                             onTap: () => go(0),
                             child: Container(

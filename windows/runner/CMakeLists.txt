@@ -11,6 +11,7 @@ add_executable(${BINARY_NAME} WIN32
   "launcher_icon.cpp"
   "tray_popup.cpp"
   "tun.cpp"
+  "update.cpp"
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"
@@ -35,7 +36,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.
-target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
+target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app oleaut32)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "comctl32.lib" "shell32.lib" "iphlpapi.lib" "ws2_32.lib" "gdiplus.lib")
 target_compile_options(${BINARY_NAME} PRIVATE /utf-8)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
