@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hopper/models/availability.dart';
@@ -94,6 +96,67 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 500));
   }
+
+  testWidgets(
+    'a desktop tab loses its hover tint when selected under a still mouse',
+    (tester) async {
+      final boundary = GlobalKey();
+      await showScreen(
+        tester,
+        const Size(1120, 720),
+        RepaintBoundary(key: boundary, child: const DesktopShell()),
+      );
+      final mouse = await tester.createGesture(
+        kind: ui.PointerDeviceKind.mouse,
+      );
+      await mouse.addPointer(location: const Offset(450, 48));
+      addTearDown(mouse.removePointer);
+      final tab = find
+          .ancestor(
+            of: find.text('Прокси').first,
+            matching: find.byType(InkWell),
+          )
+          .first;
+      final rect = tester.getRect(tab);
+      Future<int> background() async {
+        final box =
+            boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final point = box.globalToLocal(Offset(rect.left + 7, rect.center.dy));
+        final result = await tester.runAsync(() async {
+          final image = await box.toImage();
+          try {
+            final pixels = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            return pixels!.getUint32(
+              (point.dy.floor() * image.width + point.dx.floor()) * 4,
+            );
+          } finally {
+            image.dispose();
+          }
+        });
+        return result!;
+      }
+
+      await tester.pumpAndSettle();
+      final idle = await background();
+      await mouse.moveTo(rect.center);
+      await tester.pumpAndSettle();
+      expect(await background(), isNot(idle));
+      await mouse.down(rect.center);
+      await tester.pump(const Duration(milliseconds: 90));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 750));
+      await tester.pumpAndSettle();
+      final selected = await background();
+      await mouse.moveTo(const Offset(450, 48));
+      await tester.pumpAndSettle();
+      expect(selected, await background());
+      expect(selected, isNot(idle));
+    },
+  );
 
   testWidgets(
     'a running app can be the sole TUN selection and stays editable after exit',

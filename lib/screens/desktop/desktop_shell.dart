@@ -314,7 +314,7 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 }
 
-class _TabButton extends StatelessWidget {
+class _TabButton extends StatefulWidget {
   const _TabButton({
     required this.name,
     required this.icon,
@@ -332,34 +332,53 @@ class _TabButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_TabButton> createState() => _TabButtonState();
+}
+
+class _TabButtonState extends State<_TabButton> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) => Semantics(
-    selected: selected,
+    selected: widget.selected,
     button: true,
     child: Tooltip(
-      message: shortcut,
+      message: widget.shortcut,
       waitDuration: const Duration(milliseconds: 650),
       child: InkWell(
-        onTap: onTap,
+        onTap: widget.onTap,
         borderRadius: BorderRadius.circular(14),
-        hoverColor: selected
-            ? Colors.transparent
-            : context.hopper.chip.withValues(alpha: .55),
-        child: Container(
+        // InkHighlight keeps its initial alpha while the pointer stays put.
+        // Draw hover separately so selecting a tab clears it immediately.
+        hoverColor: Colors.transparent,
+        onHover: (value) => setState(() => _hovered = value),
+        child: AnimatedContainer(
+          duration: widget.selected
+              ? Duration.zero
+              : Motion.duration(context, Motion.fast),
+          decoration: BoxDecoration(
+            color: context.hopper.chip.withValues(
+              alpha: _hovered && !widget.selected ? .55 : 0,
+            ),
+            borderRadius: BorderRadius.circular(14),
+          ),
           height: 44,
-          padding: EdgeInsets.symmetric(horizontal: wide ? 16 : 10),
+          padding: EdgeInsets.symmetric(horizontal: widget.wide ? 16 : 10),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: color),
-              SizedBox(width: wide ? 12 : 8),
+              Icon(widget.icon, size: 18, color: widget.color),
+              SizedBox(width: widget.wide ? 12 : 8),
               Expanded(
                 child: Text(
-                  name,
+                  widget.name,
                   overflow: TextOverflow.ellipsis,
                   maxLines: 1,
                   style: TextStyle(
-                    fontSize: wide ? 15 : 14,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
-                    color: color,
+                    fontSize: widget.wide ? 15 : 14,
+                    fontWeight: widget.selected
+                        ? FontWeight.w800
+                        : FontWeight.w700,
+                    color: widget.color,
                   ),
                 ),
               ),

@@ -225,23 +225,32 @@ class Segmented<T> extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, box) {
           final n = values.length;
+          if (box.maxWidth <= _gap * (n - 1)) return SizedBox(height: _h);
           final w = (box.maxWidth - _gap * (n - 1)) / n;
           return SizedBox(
             height: _h,
             child: Stack(
               children: [
-                AnimatedPositioned(
-                  duration: Motion.duration(context, Motion.slow),
-                  curve: Motion.emphasized,
-                  left: index * (w + _gap),
-                  top: 0,
-                  width: w,
-                  height: _h,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      borderRadius: BorderRadius.circular(
-                        dense ? 12 : HopperRadius.segmentItem,
+                // Animate the selection, never the pixel geometry. On window
+                // restore the indicator and the labels resize in the same frame.
+                Positioned.fill(
+                  child: AnimatedAlign(
+                    duration: Motion.duration(context, Motion.slow),
+                    curve: Motion.emphasized,
+                    alignment: AlignmentDirectional(
+                      n == 1 ? 0 : 2 * index / (n - 1) - 1,
+                      0,
+                    ),
+                    child: SizedBox(
+                      width: w,
+                      height: _h,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.primary,
+                          borderRadius: BorderRadius.circular(
+                            dense ? 12 : HopperRadius.segmentItem,
+                          ),
+                        ),
                       ),
                     ),
                   ),
