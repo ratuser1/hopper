@@ -8,6 +8,7 @@ import 'package:hopper/models/proxy.dart';
 import 'package:hopper/screens/add_proxy_screen.dart';
 import 'package:hopper/screens/apps_screen.dart';
 import 'package:hopper/screens/check_results.dart';
+import 'package:hopper/screens/desktop/desktop_apps.dart';
 import 'package:hopper/screens/desktop/desktop_shell.dart';
 import 'package:hopper/screens/home_screen.dart';
 import 'package:hopper/screens/proxies_screen.dart';
@@ -93,6 +94,53 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 500));
   }
+
+  testWidgets(
+    'a running app can be the sole TUN selection and stays editable after exit',
+    (tester) async {
+      final running = List.filled(7, r'C:\Portable\Chat.exe', growable: true);
+      await showScreen(
+        tester,
+        const Size(600, 442),
+        Scaffold(
+          body: DesktopApps(
+            active: true,
+            onSettings: () {},
+            loadRunning: () async => [...running],
+            loadInstalled: () async => [],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final state = AppScope.read(tester.element(find.byType(DesktopApps)));
+      expect(state.connectMode, ConnectMode.system);
+      expect(find.text('Chat.exe · 7 процессов'), findsOneWidget);
+      state.setProgramRule(AppsMode.except, {'older.exe'});
+      state.connectMode = ConnectMode.local;
+      await tester.pumpAndSettle();
+      expect(find.text('Применить в TUN'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('chat.exe')),
+          matching: find.text('Только'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(state.connectMode, ConnectMode.tun);
+      expect(state.appsMode, AppsMode.only);
+      expect(state.pickedApps, {'chat.exe'});
+      await tester.tap(find.text('Запущены · 1'));
+      await tester.pumpAndSettle();
+      running.clear();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Запущены · 0'), findsOneWidget);
+      await tester.tap(find.text('Выбраны · 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('chat.exe'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'Windows clipboard import shows one check, even during changes and after restart',

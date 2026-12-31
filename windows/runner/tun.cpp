@@ -165,16 +165,8 @@ DWORD Owner(bool udp, bool ipv6, const unsigned char* endpoints) {
 }
 }  // namespace
 
-HOPPER_API int HopperProcess(int udp, int ipv6, const unsigned char* endpoints,
-                             wchar_t* output, DWORD capacity) {
-  DWORD pid = Owner(udp != 0, ipv6 != 0, endpoints);
-  if (!pid) return 0;
-  if (pid == GetCurrentProcessId()) return -1;
-  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-  if (!process) return 0;
-  const BOOL found = QueryFullProcessImageNameW(process, 0, output, &capacity);
-  CloseHandle(process);
-  return found ? static_cast<int>(capacity) : 0;
+HOPPER_API DWORD HopperProcessId(int udp, int ipv6, const unsigned char* endpoints) {
+  return Owner(udp != 0, ipv6 != 0, endpoints);
 }
 
 HOPPER_API int HopperUplink(int ipv6, unsigned char* address) {

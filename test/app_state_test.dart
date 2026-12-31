@@ -85,6 +85,33 @@ void main() {
   });
   tearDown(() => state.dispose());
 
+  test(
+    'app-only selection switches to TUN and restarts once with no older rules',
+    () async {
+      state.connectMode = ConnectMode.system;
+      state.setProgramRule(AppsMode.only, {});
+      expect(state.connectMode, ConnectMode.system);
+      state.setProgramRule(AppsMode.only, {'other.exe'});
+      state.connectMode = ConnectMode.local;
+      await state.connect();
+      expect(backend.options?.mode, ConnectMode.local);
+      final applied = Completer<String?>();
+      backend.slowStart = applied;
+      state.setProgramRule(AppsMode.only, {'Chat.EXE'});
+      await state.flush();
+      await Future<void>.delayed(Duration.zero);
+      expect(backend.options?.mode, ConnectMode.tun);
+      expect(backend.options?.appsMode, AppsMode.only);
+      expect(backend.options?.apps, {'chat.exe'});
+      expect(backend.calls, ['a', 'a']);
+      applied.complete(null);
+      final reloaded = await AppState.load(backend: FakeBackend());
+      addTearDown(reloaded.dispose);
+      expect(reloaded.connectMode, ConnectMode.tun);
+      expect(reloaded.pickedApps, {'chat.exe'});
+    },
+  );
+
   test('bulk import keeps every proxy independently selectable', () async {
     final links = <String>[];
     for (var i = 0; i < 12; i++) {

@@ -120,6 +120,16 @@ void FlutterWindow::ConfigureChannel() {
         result->Error(status == ShortcutResult::conflict ? "conflict" : "shortcut");
         return;
       }
+    } else if (method == "restartElevated") {
+      // Only relaunch our own binary. Windows handles consent and cancellation.
+      wchar_t exe[32768];
+      const DWORD n = GetModuleFileNameW(nullptr, exe, ARRAYSIZE(exe));
+      const bool launched = n && n < ARRAYSIZE(exe) &&
+          reinterpret_cast<INT_PTR>(ShellExecuteW(w, L"runas", exe,
+              L"--elevated-restart", nullptr, SW_SHOWNORMAL)) > 32;
+      result->Success(Value(launched));
+      if (launched) channel_->InvokeMethod("quit", nullptr);
+      return;
     } else if (method == "drag") {
       ReleaseCapture();
       PostMessage(w, WM_NCLBUTTONDOWN, HTCAPTION, GetMessagePos());

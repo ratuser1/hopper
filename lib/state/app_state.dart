@@ -485,6 +485,26 @@ class AppState extends ChangeNotifier {
   Set<String> _pickedApps = {};
   Set<String> get pickedApps => Set.unmodifiable(_pickedApps);
 
+  /// Apply a Windows rule in one save and at most one reconnect. Never start a
+  /// tunnel while the user is still choosing the first item in an empty list.
+  void setProgramRule(AppsMode mode, Set<String> programs) {
+    if (!perAppRouting || !desktopModes.contains(ConnectMode.tun)) return;
+    final keys = {for (final program in programs) program.toLowerCase()};
+    final tun = mode != AppsMode.all && keys.isNotEmpty;
+    if (mode == _appsMode &&
+        keys.length == _pickedApps.length &&
+        keys.containsAll(_pickedApps) &&
+        (!tun || connectMode == ConnectMode.tun)) {
+      return;
+    }
+    _set(() {
+      _appsMode = mode;
+      _pickedApps = keys;
+      if (tun) _connectMode = ConnectMode.tun;
+    });
+    if (connectMode == ConnectMode.tun) _restartIfOn();
+  }
+
   void toggleApp(String pkg) {
     _pickedApps.contains(pkg) ? _pickedApps.remove(pkg) : _pickedApps.add(pkg);
     _save();
@@ -637,6 +657,7 @@ class AppState extends ChangeNotifier {
       _appsMode = AppsMode.values.asNameMap()[j['appsMode']] ?? AppsMode.all;
       _pickedApps = (j['pickedApps'] as List? ?? const [])
           .cast<String>()
+          .map((key) => _backend is WindowsBackend ? key.toLowerCase() : key)
           .toSet();
       _autostart = j['autostart'] as bool? ?? false;
       _reconnect = j['reconnect'] as bool? ?? true;

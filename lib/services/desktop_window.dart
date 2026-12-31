@@ -7,17 +7,30 @@ import 'package:material_ui/material_ui.dart';
 import '../models/proxy.dart';
 import '../state/app_state.dart';
 import '../theme/hopper_theme.dart';
+import 'windows_tun.dart';
 
 /// The native tray receives presentation data only. The main isolate owns
 /// the network session, including when the main window is hidden.
 abstract final class DesktopWindow {
   static const channel = MethodChannel('hopper/window');
   static bool _quitting = false;
+  static bool _canElevate = false;
+  static bool get canElevate => _canElevate;
+
+  static Future<bool> restartElevated(AppState state) async {
+    if (!_canElevate || _quitting || !await state.flush()) return false;
+    try {
+      return await channel.invokeMethod<bool>('restartElevated') == true;
+    } on PlatformException {
+      return false;
+    }
+  }
 
   static Future<void> command(String method) =>
       channel.invokeMethod<void>(method);
 
   static Future<void> attach(AppState state) async {
+    _canElevate = Platform.isWindows && !WindowsTun.isAdmin;
     final tray = _TrayUpdates(state);
     Future<void> quit() async {
       if (_quitting) return;

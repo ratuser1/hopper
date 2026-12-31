@@ -279,29 +279,31 @@ Future<void> _exerciseLookup(bool v6) async {
   final tcp = await accepted.timeout(_timeout);
   addTearDown(tcp.destroy);
   final udp = await datagram.timeout(_timeout);
-  final owner = _dll
-      .lookupFunction<
-        Int32 Function(Int32, Int32, Pointer<Uint8>, Pointer<Utf16>, Uint32),
-        int Function(int, int, Pointer<Uint8>, Pointer<Utf16>, int)
-      >('HopperProcess');
-  String lookup(bool isUdp, int src, int dest) => using((arena) {
-    final data = [
+  final owner = windowsOwner(_dll, const {});
+  final host = Platform.resolvedExecutable.split(r'\').last.toLowerCase();
+  final family = windowsOwner(_dll, {host});
+  String lookup(bool isUdp, int src, int dest, [ProcessOwner? resolver]) {
+    final data = Uint8List.fromList([
       ...address.rawAddress,
       ..._u16(src),
       ...address.rawAddress,
       ..._u16(dest),
-    ];
-    final bytes = arena<Uint8>(data.length);
-    bytes.asTypedList(data.length).setAll(0, data);
-    final path = arena<Uint16>(32768).cast<Utf16>();
-    final size = owner(isUdp ? 1 : 0, v6 ? 1 : 0, bytes, path, 32768);
-    if (size == -1) return 'self';
-    return path.toDartString(length: size).split(r'\').last.toLowerCase();
-  });
+    ]);
+    return (resolver ?? owner)(isUdp, v6, data)!.split(r'\').last.toLowerCase();
+  }
+
   expect(lookup(false, tcp.remotePort, tcp.port), 'powershell.exe');
   expect(lookup(true, udp.port, sink.port), 'powershell.exe');
-  expect(lookup(false, tcp.port, tcp.remotePort), 'self');
-  expect(lookup(true, sink.port, udp.port), 'self');
+  expect(lookup(false, tcp.remotePort, tcp.port, family), host);
+  expect(lookup(true, udp.port, sink.port, family), host);
+  expect(
+    () => lookup(false, tcp.port, tcp.remotePort),
+    throwsA(isA<SocketException>()),
+  );
+  expect(
+    () => lookup(true, sink.port, udp.port),
+    throwsA(isA<SocketException>()),
+  );
   tcp.add([1]);
   await tcp.flush();
   expect(await child.exitCode.timeout(_timeout), 0);

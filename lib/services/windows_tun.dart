@@ -12,6 +12,7 @@ import '../models/proxy.dart';
 import '../state/app_state.dart' show AppsMode;
 import 'local_bridge.dart';
 import 'tun_policy.dart';
+import 'windows_processes.dart';
 
 /// Bindings live in hopper.exe. No shell commands or user-provided configuration
 /// files are passed to an elevated process.
@@ -36,11 +37,6 @@ abstract final class _Native {
         Int32 Function(Int32, Pointer<Uint8>),
         int Function(int, Pointer<Uint8>)
       >('HopperUplink');
-  static final _process = _dll
-      .lookupFunction<
-        Int32 Function(Int32, Int32, Pointer<Uint8>, Pointer<Utf16>, Uint32),
-        int Function(int, int, Pointer<Uint8>, Pointer<Utf16>, int)
-      >('HopperProcess');
 
   static int start(String config, bool mapped) => using(
     (arena) => _start(config.toNativeUtf8(allocator: arena), mapped ? 1 : 0),
@@ -53,16 +49,22 @@ abstract final class _Native {
       Uint8List.fromList(bytes.asTypedList(v6 ? 16 : 4)),
     );
   });
+}
 
-  static String? owner(bool udp, bool ipv6, Uint8List endpoints) =>
-      using((arena) {
-        final bytes = arena<Uint8>(endpoints.length);
-        bytes.asTypedList(endpoints.length).setAll(0, endpoints);
-        final path = arena<Uint16>(32768).cast<Utf16>();
-        final length = _process(udp ? 1 : 0, ipv6 ? 1 : 0, bytes, path, 32768);
-        if (length < 0) throw const SocketException('Петля маршрутизации');
-        return length == 0 ? null : path.toDartString(length: length);
-      });
+ProcessOwner windowsOwner(DynamicLibrary library, Set<String> apps) {
+  final lookup = library
+      .lookupFunction<
+        Uint32 Function(Int32, Int32, Pointer<Uint8>),
+        int Function(int, int, Pointer<Uint8>)
+      >('HopperProcessId');
+  final family = ProcessFamily(apps);
+  return (udp, ipv6, endpoints) => using((arena) {
+    final bytes = arena<Uint8>(endpoints.length);
+    bytes.asTypedList(endpoints.length).setAll(0, endpoints);
+    final id = lookup(udp ? 1 : 0, ipv6 ? 1 : 0, bytes);
+    if (id == pid) throw const SocketException('Петля маршрутизации');
+    return id == 0 ? null : family.owner(id);
+  });
 }
 
 class WindowsTun {
@@ -114,7 +116,7 @@ class WindowsTun {
     final policy = TunPolicy(
       mode: mode,
       apps: programs,
-      owner: _Native.owner,
+      owner: windowsOwner(_Native._dll, programs),
       ipv4: _Native.uplink(false),
       ipv6: _Native.uplink(true),
     );

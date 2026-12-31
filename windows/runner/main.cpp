@@ -6,13 +6,22 @@
 #include "utils.h"
 
 extern "C" void HopperStop();
+extern "C" int HopperIsAdmin();
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   // Только одна копия: вторая просто показывает окно первой.
   // (Две копии поверх одного системного прокси путали бы друг друга.)
+  auto arguments = GetCommandLineArguments();
   HANDLE single = ::CreateMutexW(nullptr, TRUE, L"Local\\HopperSingleInstance");
-  if (single != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+  bool existing_instance = single && ::GetLastError() == ERROR_ALREADY_EXISTS;
+  if (existing_instance && arguments.size() == 1 &&
+      arguments.front() == "--elevated-restart" && HopperIsAdmin()) {
+    // Let the first instance restore WinINET, flush its state and exit.
+    const DWORD wait = WaitForSingleObject(single, 15000);
+    existing_instance = wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED;
+  }
+  if (existing_instance) {
     HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Hopper");
     if (existing) {
       ::ShowWindow(existing, SW_RESTORE);
@@ -33,10 +42,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
-
-  project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
+  project.set_dart_entrypoint_arguments(std::move(arguments));
 
   FlutterWindow window(project);
   // Размер как в десктопных макетах.
@@ -54,6 +60,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   HopperStop();
+  if (single) {
+    ReleaseMutex(single);
+    CloseHandle(single);
+  }
   ::CoUninitialize();
   return EXIT_SUCCESS;
 }

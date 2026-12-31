@@ -86,7 +86,7 @@ class _DesktopShellState extends State<DesktopShell> {
           SingleActivator(numbers[i], control: true): () => go(i),
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
             go(1, add: true),
-        if (index == 2 && s.perAppRouting && s.connectMode != ConnectMode.local)
+        if (index == 2 && s.perAppRouting)
           const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
               _appSearch.requestFocus(),
       },
@@ -288,8 +288,7 @@ class _DesktopShellState extends State<DesktopShell> {
                               active: index == 1,
                               createRequest: newProxy,
                             ),
-                            if (!s.perAppRouting ||
-                                s.connectMode == ConnectMode.local)
+                            if (!s.perAppRouting)
                               LocalProxyApps(
                                 onSettings: () => go(3, editPort: true),
                               )
@@ -297,6 +296,7 @@ class _DesktopShellState extends State<DesktopShell> {
                               DesktopApps(
                                 active: index == 2,
                                 searchFocus: _appSearch,
+                                onSettings: () => go(3, editPort: true),
                               ),
                             DesktopSettings(portRequest: portRequest),
                           ],
@@ -572,7 +572,7 @@ class _Dashboard extends StatelessWidget {
                             switch (s.connectMode) {
                               ConnectMode.system when s.linuxDesktop => 'Прокси для программ, использующих сетевые настройки GNOME.',
                               ConnectMode.local when s.linuxDesktop => 'Укажите адрес выше в настройках программы или скопируйте команду для терминала во вкладке «Приложения».',
-                              ConnectMode.system => 'Браузеры и программы, использующие системный прокси. Без прав администратора.',
+                              ConnectMode.system => 'Программы с системным прокси Windows. Для выбора отдельных программ откройте «Приложения».',
                               ConnectMode.tun => 'Весь трафик или выбранные программы через TUN. Нужны права администратора.',
                               ConnectMode.local => 'Укажите адрес выше в нужных программах. Hopper не меняет системный прокси Windows.',
                             },
